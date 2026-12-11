@@ -20,6 +20,12 @@ This index records agreed design across the server-side and typed-calculation de
 - Provider capabilities must satisfy the program's requirements. Matching rejects unsupported guarantees. Adapters implement the generated SDK callback transaction boundary and prove its guarantees through [provider conformance](Tao%20Provider%20Conformance.md). Providers own synchronization and queueing.
 - Managed deployment uses provider-neutral `tao ship`, compiler-owned app definitions and provider planning/application of schema and access rules. Private Notes on self-hosted InstantDB precedes Firebase/Firestore and Convex deployment integrations. See the [deployment contract](Tao%20Provider%20Conformance.md#managed-deployment-contract) and [paused implementation review points](Tao%20Runtime%20PoC.md#managed-deployment-review-points).
 
+## December 10 voice decisions
+
+- All drafts persist automatically on local disk by user, item and default or explicit draft name. Relaunch restores unsent edits. This supersedes the memory-only rule. Discard and sign-out still clear the draft. Ordinary persisted state and durable submitted writes retain their contracts. See [drafts](../Specification/Local%20State%20and%20Data%20Drafts.md#planned-detached-drafts).
+- For an existing item in the same user session, an omitted draft name selects its shared default draft. Equal explicit names share a draft and distinct names isolate edits. Save submits the selected draft’s outstanding changed fields across all its references. Untouched fields follow the live entity. See [detached edits](../Specification/Local%20State%20and%20Data%20Drafts.md#detached-edits).
+- During development, restore matching fields of a persisted draft using its recorded schema and retain edited values and their baselines for the ordinary live conflict check. Release upgrade handling remains deferred to the pre-MVP review. See [live fields and conflicts](../Specification/Local%20State%20and%20Data%20Drafts.md#live-fields-and-conflicts).
+
 ## State and actions
 
 - The generated helper is `sidecar.implement`. Action implementations may return immediately or via promises; pure functions remain synchronous. Standard decoding/return-contract/host failures are implicit and documented; explicit domain failures are separately declared.

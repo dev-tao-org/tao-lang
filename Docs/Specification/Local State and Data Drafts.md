@@ -33,13 +33,23 @@ state Draft = draft Item
 
 #### Detached edits
 
-Editing the draft changes a local value. An explicit create or update submits changes to the datasource.
+Within a user’s session, each existing item has one default draft and can have separate named drafts. Two references to the same item’s default draft, or to the same named draft, share edits immediately across views. File paths, view names and local binding names do not identify the draft.
 
-`draft Item` constructs detached editing data; `state Draft = draft Item` creates and retains its writable storage. Draft construction alone does not allocate retained state. Writable fields within that state can be supplied to sidecar parameters declared with `state`.
+Saving captures all outstanding field changes in that draft, including edits made through another reference. If two forms use different draft names, saving one submits only its changes. Untouched fields in the other draft follow updates to the underlying item. For a value that should stay fixed until explicitly changed, initialize ordinary local state from the field instead.
+
+Tao automatically persists unsent edits to local disk under the draft’s default or explicit name, scoped to its user and original item. Reopening the editor or relaunching the same app version restores those edits for the same user and item. Explicit discard or sign-out clears the stored draft. Only explicit submission queues a datasource write. Ordinary state persistence and provider durability for an already submitted write have separate lifetimes.
+
+A direct authorized read can establish readability, establish unreadability or leave access temporarily unverified. Authoritative unreadability hides the retained draft and blocks save. A fresh authorized read of the same item in the same session can reveal the edits again. List omission, stale cache, token refresh and transient errors do not establish revocation. Write denial alone can leave read access intact. Retention does not allocate a subscription per draft.
+
+Save targets the original item and captures the values at the click. Its outcome preserves edits made since submission. The provider owns sync, conflict and rejection outcomes; Tao owns draft lifetime and presentation routing.
+
+`state Draft = draft Item` binds the view to the item’s default draft. Remounting the view reconnects the binding to the retained draft in the same session. Writable fields within that state can be supplied to sidecar parameters declared with `state`.
 
 Ordinary re-renders and datasource query updates do not reinitialize retained draft state or overwrite its unsaved edits. Use `set` to replace a draft explicitly.
 
 #### Live fields and conflicts
+
+Persist the draft with the schema used to encode it. For each edited field, retain its value immediately before the first outstanding edit and its current draft value. During development, restore edits and their baselines for fields that still exist with compatible types. Untouched fields continue to follow the readable source. When the source becomes readable after reopening, compare it with the restored edits just as for a live update. Release upgrade handling remains a separate pre-MVP review.
 
 A draft tracks an existing or not-yet-created entity and a baseline for each field. Untouched fields follow live source changes immediately and advance their baselines. Locally edited fields retain their edits. A field conflicts when the local and source values both differ from its baseline and from each other. Equal local and source values do not conflict.
 
@@ -63,10 +73,10 @@ If the source entity is deleted while editing, retain the draft. Saving must not
 
 #### Persistence
 
-State is in memory by default. Persist a draft with an explicit stable key:
+State is in memory by default. Persist an ordinary state value with an explicit stable key:
 
 ```tao
-state Draft = draft Note (persist "note-editor { Note.Id }")
+state SidebarWidth = 280 (persist "sidebar-width")
 ```
 
 Automatic-key shorthand is deferred to a follow-up.

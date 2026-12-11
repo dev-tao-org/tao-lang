@@ -88,7 +88,7 @@ Implement writable field projections and mapped writable inputs with the state/r
 
 Owner: [Provider conformance](Tao%20Provider%20Conformance.md).
 
-Start with a complete Notes schema, generated datasource contract and real InstantDB adapter, using legacy query/iteration syntax as the starting point. Implement entity-owned access/validation, authoritative enforcement and transactional contracts, then drafts, explicit persistence keys and conflict handling. Prove rejected edits survive reopening, keys survive source relocation and late responses after logout cannot restore cleared state. Keep provider-owned synchronization distinct from the unresolved public local-versus-authoritative completion API. Follow with the other provider and server SDK proofs.
+Start with a complete Notes schema, generated datasource contract and real InstantDB adapter, using legacy query/iteration syntax as the starting point. Implement entity-owned access/validation, authoritative enforcement and transactional contracts, then drafts, explicit persistence keys and conflict handling. Prove both default and named drafts survive editor closure and process restart without submission, keys survive source relocation and late responses after logout cannot restore cleared state. Keep provider-owned synchronization distinct from the unresolved public local-versus-authoritative completion API. Follow with the other provider and server SDK proofs.
 
 ## Cross-cutting follow-ups
 
