@@ -15,7 +15,7 @@ The numbered review snippets in Photos.tao follow this dependency order; the che
 ## 2. Action execution and ownership
 
 - [ ] Settle syntax for exact/collection run selectors, action-level/session handoff, phase references, targeted failure, acknowledgment, explicit retry, same-scope launch and wait; preserve separate semantics of join, background and success-only handoff. Reject joining before launch or persisting a live run.
-- [ ] Prove cancellation, shared waiters versus owners, batch failure/unwinding, cleanup ordering/reentrancy, cleanup errors, initiating outcome preservation, late completion and canceled prompt responses.
+- [ ] Prove cancellation, shared waiters versus owners, batch failure/unwinding, cleanup ordering/reentrancy, cleanup errors, initiating outcome preservation, late completion and canceled prompt responses. Specifically test cancellation at successful resource binding before the immediately following cleanup registration; registration must win, and the acquired resource must not leak. Test failed acquisition and undelivered resource ownership as separate cases.
 - [ ] Decide delivery under report load, singular tracking's second-start policy and whether repeated handlers may launch independently while one awaits. Review retained progress, phase pairing, multiple child progress aggregation and explicit expected counts if needed.
 - [ ] Settle overlapping activity behavior/defaults, acknowledgment and diagnostics beyond the warning; concurrent asks, independent responses, modal/nonmodal presentation, back/dismiss, queue/replacement and navigator ownership.
 

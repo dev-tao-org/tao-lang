@@ -627,11 +627,11 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //      Doc = await _
 
 //    _=𝕕o( OpenScratch() ); let Scratch
-//      Scratch = await _; cleanup( 𝔸(async ({𝕕o}) => { await 𝕕o( ReleaseScratch( Scratch ) ) }) )
-//    // Cleanup binds the acquired Scratch, not a failed or missing result.
+//      Scratch = await _
+//    cleanup( 𝔸(async ({𝕕o}) => { await 𝕕o( ReleaseScratch( Scratch ) ) }) )
 // '''
 
-// Recommendation: I would keep recovery attached to the deferred invocation and make the recovery body return normally or complete the enclosing action explicitly. Register cleanup synchronously after successful acquisition before the next suspension. The runtime owns executing all registered cleanups in reverse, including on cancellation; errors do not overwrite the initiating failure.
+// Recommendation: I would keep recovery attached to the deferred invocation and make the recovery body return normally or complete the enclosing action explicitly. Settled cleanup: use a standalone cleanup block immediately after the successful result binding. The binding and registration form a cancellation-safe boundary. Every registered cleanup runs exactly once in reverse order on success, failure or cancellation; errors do not overwrite the initiating outcome.
 
 
 // ### 11. Exact run handles and selecting a run
