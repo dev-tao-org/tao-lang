@@ -1,0 +1,4 @@
+{
+   "extends": "./tsconfig.json",
+   "include": ["tao/ui.tao.sidecar/**/*.ts", "tao/**/*.d.ts"]
+}

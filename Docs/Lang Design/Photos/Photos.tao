@@ -1,0 +1,1140 @@
+
+
+
+
+
+
+use Col, Row, Text, Button, List, Grid, Pages, GroupedList, AutoLoad, TextInput from @tao/ui
+use StackNavigation from @tao/navigation
+
+# Photos compilation examples
+
+Photos lets the user manage photos and edit their titles.
+The examples below demonstrate how Tao compiles to a React Native runtime.
+The companion ../Decisions.md records conventions and behavior not evident from the examples.
+
+
+## Application and data
+
+public
+app Photos {
+   StackNavigation with {
+      Home
+   }
+   PhotosDesign
+}
+
+design PhotosDesign {
+   colors {
+      surface #fffdf8
+      ink #172019
+      accent #3f7657
+   }
+   sizes {
+      small 8.px
+      heading 20.px
+   }
+   styles {
+      Text [ink ink]
+      smallPadGap [pad small, gap small]
+      photoCard [background surface, smallPadGap]
+      photoTitle [size heading, weight 700, ink accent]
+   }
+}
+
+data Pictures / Picture {
+   Title text (index),
+   Copies number (default 1),
+   Album
+}
+
+data Albums / Album {
+   Name text (unique)
+   Pictures
+}
+
+
+## Home
+
+public
+scene Home() {
+   title "Photos"
+
+   Col {
+      Button ("Picture library") { on press -> show PictureLibrary() }
+      Button ("Albums") { on press -> show AlbumBrowser() }
+      Button ("Select pictures") { on press -> show PictureSelection() }
+      Button ("Print order") { on press -> show PrintOrder() }
+   }
+}
+
+
+## Picture library and local editing
+
+Each keyed picture row owns its view state. A conditional editor owns its draft, and the card places unnamed caller content.
+
+scene PictureLibrary() {
+   title "Picture library"
+   let SearchTitle = draft Picture.Title ""
+   query Pictures { Title, Copies, Album { Name } }
+
+   Col {
+      Button ("Browse gallery") { on press -> show PictureGallery() }
+      Col {
+         guard Pictures {
+            loading -> "Loading photos…"
+            unavailable -> "Photos unavailable"
+            failed -> "Could not load photos"
+         }
+         List (Pictures) {
+            @key Picture -> Picture
+            @item PictureRow
+            @empty -> "No stored photos"
+         }
+      }
+      Text ("Find by exact title")
+      TextInput (SearchTitle)
+      PicturesMatchingTitle (SearchTitle)
+   }
+}
+
+type PictureRowMode is one of preview, editing
+
+view PictureRow(Picture) {
+   let Mode = draft PictureRowMode.preview
+   action DoubleCopies() {
+      let CopiesForTwo = Picture.Copies
+      update Picture { CopiesForTwo * 2 } // The typed expression supplies Picture.Copies.
+   }
+   action AddSeveralCopies() {
+      ask PictureQuantityPicker(Picture.Title)
+      -> check Quantity
+      query Picture { Copies }
+      update Picture { Copies Picture.Copies + Quantity }
+   }
+   // Inferred action entry coverage: Picture { Title }
+
+   Col {
+      Text (Picture.Title)
+      Text ("Copies: { Picture.Copies }")
+      Button ("Add copy") { on press -> update Picture { add Copies 1 } }
+      Button ("Double copies") { on press -> DoubleCopies }
+      Button ("Add several copies") { on press -> AddSeveralCopies }
+      Button ("Delete picture") { on press -> delete Picture }
+      Button ("Details") { on press -> show PictureDetails(Picture.Title, Picture.Album) }
+      Button ("Browse from here") { on press -> show PictureGallery(Picture) }
+      when Mode is PictureRowMode.preview {
+         Button ("Try editing") { on press -> set Mode editing }
+      }
+      when Mode is PictureRowMode.editing {
+         PictureDraftEditor (Picture.Title)
+         Button ("Close editor") { on press -> set Mode preview }
+      }
+   }
+}
+
+view PictureDraftEditor(Picture.Title) {
+   let EditedTitle = draft Title
+   let Caption = "Editing { EditedTitle }"
+
+   Col {
+      TextInput (EditedTitle)
+      Text (Caption)
+   }
+}
+
+scene PictureDetails(Picture.Title, Album) {
+   title Title
+   toolbar Button ("Options") { on press -> present PictureOptions(Title) }
+   toolbar {
+      Button ("New photo") { on press -> do CreatePicture(Album) }
+      Button ("Back") { on press -> dismiss }
+   }
+
+   PictureCard (Title) {
+      Col [square 100] { Text ("Preview") [size 25] }
+      Text ("Album: { Album.Name }")
+   }
+}
+
+view PictureCard(Picture.Title) {
+   Col [photoCard, gap 12, fill] {
+      Text (Title) [photoTitle, align top]
+      @@content
+   }
+}
+
+view PictureOptions(Picture.Title) {
+   Col {
+      Text ("Options for { Title }")
+      Button ("Close") { on press -> dismiss }
+   }
+}
+
+view PicturesMatchingTitle(Picture.Title) {
+   let XTitle = Title
+   query Pictures as Matches { with XTitle } // Matches Title by type, not variable name.
+   list Matches / Picture { Picture.Title }
+}
+
+
+## Query loading gallery
+
+Pages replaces its visible page; List and Grid extend their own windows. Open from the library or from an anchored picture.
+
+type QueryMode is one of pages, fixedPages, list, grid
+
+scene PictureGallery(maybe Picture) {
+   let Mode = draft QueryMode.pages
+   query Pictures { order by Title }
+
+   Col [fill] {
+      Row {
+         Button ("Pages") { on press -> set Mode QueryMode.pages }
+         Button ("Fixed pages") { on press -> set Mode fixedPages } // <- `QueryMode.x` is implied when possible
+         Button ("List") { on press -> set Mode list }
+         Button ("Grid") { on press -> set Mode grid }
+      }
+      when Mode {
+         QueryMode.pages => Pages (Pictures) { @item PictureView }
+         // QueryMode.x is implied when possible:
+         fixedPages => Pages (Pictures, PageSize 20) { @item PictureView }
+         list => List (Pictures, StartAt Picture, AutoLoad.both) { @item PictureView }
+         grid => Grid (Pictures, StartAt Picture, AutoLoad.both) { @item PictureView }
+      }
+   }
+}
+
+view PictureView(Picture) {
+   Text(Picture.Title)
+}
+
+
+## Albums and query cardinality
+
+The album preview loads at most four pictures; detail navigation requests the full relation. A unique name supports required and optional singular lookups without exposing entity IDs.
+
+scene AlbumBrowser() {
+   title "Albums"
+   let Name = draft Album.Name ""
+   query Albums // Coverage inferred from AlbumPreview and other local reads.
+
+   Col {
+      Button ("Grouped pictures") { on press -> show PicturesByAlbum() }
+      list Albums / Album {
+         AlbumPreview(Album)
+         Button ("Open album") { on press -> show AlbumDetails(Album) }
+         Button ("Open by name") { on press -> show AlbumByName(Album.Name) }
+         Button ("Create pictures") { on press -> show PictureEditor(Album) }
+         Button ("Batch creation") { on press -> show BatchCreation(Album) }
+      }
+      Text ("Find album by name")
+      TextInput (Name)
+      FindAlbum (Name)
+      Button ("Create album") { on press -> create Album with { Name } }
+   }
+}
+
+view AlbumPreview(Album) {
+   Text (Album.Name)
+   list Album.Pictures 1 through 4 / Picture { Picture.Title }
+}
+// Inferred: Album { Name, Pictures 1 through 4 { Title } }
+
+scene PicturesByAlbum() {
+   query Albums { order by Name }
+
+   GroupedList (Albums, Album -> Album.Pictures) {
+      @header Album -> Album.Name
+      @item Picture -> Picture.Title
+   }
+}
+
+scene AlbumDetails(Album) {
+   query Album { Name, Pictures { Title } }
+   let EditedAlbum = draft Album // Only edited properties are stored in the draft.
+   let NameMonitor = monitor EditedAlbum.Name
+   action Save() {
+      update Album with EditedAlbum
+   }
+   let Button.Enabled = EditedAlbum.Name has edits
+
+   Col {
+      TextInput (EditedAlbum.Name)
+      Button ("Save album name", Enabled) { on press -> Save }
+      Button ("Discard edits", Enabled) { on press -> reset EditedAlbum }
+      when EditedAlbum.Name has edits { Text ("Outstanding edits") }
+      when NameMonitor did change {
+         Text ("Edit history")
+         Text (NameMonitor first)
+         list versions NameMonitor / NameVersion { Text (NameVersion) }
+         Button ("Reset history") { on press -> reset NameMonitor }
+      }
+      guard Album.Pictures {
+         loading -> "Loading album photos…"
+         unavailable -> "Album photos unavailable"
+         failed -> "Could not load album photos"
+      }
+      List (Album.Pictures) {
+         @item Picture -> Picture.Title
+         @empty -> "No album photos"
+      }
+   }
+}
+
+scene ConflictProposalEditor(Conflict Album conflict) {
+   title "Resolve album conflict"
+   let Album = Conflict entity
+   let OurDraft = draft Conflict our
+   let NameMonitor = monitor Album.Name
+
+   action ChooseOurs() { propose OurDraft }
+   action ChooseTheirs() { propose Conflict their }
+   action Save() { resolve Conflict }
+
+   Col {
+      Text ("Current album name: ${ Album.Name }")
+      Text ("Our submitted name: ${ Conflict our.Name }")
+      TextInput (OurDraft.Name)
+      Button ("Use edited ours") { on press -> ChooseOurs }
+      Text ("Server name: ${ Conflict their.Name }")
+      Button ("Use server version") { on press -> ChooseTheirs }
+      when NameMonitor did change { Text ("The album changed while this editor was open") }
+      when Conflict has proposal {
+         let Proposal = Conflict proposal
+         TextInput (Proposal.Name)
+         when OurDraft is proposal { Text ("Our edited draft selected") }
+      }
+      Button ("Resolve conflict") { on press -> Save }
+   }
+}
+
+scene AlbumByName(Album.Name) {
+   query Album { Pictures { Title }, with Name }
+
+   list Album.Pictures / Picture { Picture.Title }
+}
+
+view FindAlbum(Album.Name) {
+   query maybe Album { Pictures { Title }, with Name }
+
+   Col {
+      when Album {
+         missing -> "Album not found"
+         present -> {
+            list Album.Pictures / Picture { Picture.Title }
+         }
+      }
+   }
+}
+
+
+## Picture creation and prompts
+
+Saving captures the title at dispatch; an action can also return a created entity. Prompts request a typed title and quantity, with cancellation handled explicitly.
+
+scene PictureEditor(Album) {
+   title "Create pictures"
+   local Picture.Title "Sample picture"
+   let LastSavedTitle = draft Picture.Title "Nothing saved"
+   let Status = draft "Ready"
+   action SaveTitle(maybe Picture.Title) {
+      do RequireTitle(Title)
+      -> RequiredTitle
+      create Picture with { Title RequiredTitle, Album }
+      set LastSavedTitle RequiredTitle
+   }
+   action Save() {
+      let Submitted = Title version
+      do SaveTitle(Title)
+      when Submitted is Title version { set Title "" } // Preserve newer typing.
+   }
+   action CreateAndDisplay() {
+      do CreatePicture(Album)
+      -> CreatedPicture
+      set Title CreatedPicture.Title
+   }
+   action EditTitle() {
+      ask PictureTitleEditor(Title)
+      -> check EditedTitle
+      ask PictureQuantityPicker(EditedTitle)
+      -> Quantity
+      when Quantity { set Title "{ EditedTitle } ({ Quantity } pictures)" }
+   }
+
+   Col {
+      TextInput (Title) {
+         on change -> set Status "Edited"
+         on submit -> set Status "Submitted"
+      }
+      Text (Status)
+      Button ("Reset") {
+         on press -> {
+            set Title ""
+            set Status "Reset"
+         }
+      }
+      Button ("Save") { on press -> Save }
+      Text ("Last saved: { LastSavedTitle }")
+      Button ("Create picture") { on press -> CreateAndDisplay }
+      Button ("Review and create") { on press -> do CreateWithDecision(Album, ReviewCreation) }
+      Button ("Edit title") { on press -> EditTitle }
+   }
+}
+
+// Result and escaping failure are inferred from the body.
+action RequireTitle(maybe Picture.Title) {
+   check Title { fail MissingTitle "Missing title." }
+   complete Title
+}
+
+action CreatePicture(Album) {
+   completes with Picture
+   create Picture with { Title "New photo", Album }
+   -> CreatedPicture
+   complete CreatedPicture
+}
+
+// A caller supplies the review policy as an ordinary typed action.
+type ReviewChoice is one of approved, rejected
+type ChooseReview is action(Album) -> ReviewChoice
+
+action CreateWithDecision(Album, ChooseReview) {
+   do ChooseReview(Album)
+   -> check Choice is approved
+   do CreatePicture(Album)
+}
+
+action ReviewCreation(Album) {
+   completes with ReviewChoice
+   ask ReviewCreationPrompt(Album)
+   -> Choice
+   when Choice { complete Choice }
+   complete rejected
+}
+
+prompt ReviewCreationPrompt(Album) {
+   // Response type inferred from respond.
+   Col {
+      Text ("Create a picture in { Album.Name }?")
+      Button ("Create") { on press -> respond approved }
+      Button ("Cancel") { on press -> respond rejected }
+   }
+}
+
+prompt PictureTitleEditor(Picture.Title) {
+   responds with Picture.Title
+   let EditedTitle = draft Title
+   let Button.Enabled = yes // Inverse alias of Button.Disabled.
+   let Button.Disabled = EditedTitle is empty
+
+   Col {
+      TextInput (EditedTitle)
+      Button ("Cancel", Enabled) { on press -> dismiss }
+      Button ("Save", Disabled) { on press -> respond EditedTitle }
+   }
+}
+
+type PictureQuantity is number
+
+prompt PictureQuantityPicker(Picture.Title) {
+   responds with PictureQuantity
+
+   Col {
+      Text ("How many pictures for { Title }?")
+      Button ("One") { on press -> respond PictureQuantity 1 }
+      Button ("Two") { on press -> respond PictureQuantity 2 }
+      Button ("Cancel") { on press -> dismiss }
+   }
+}
+
+
+## Picture selection and view reports
+
+Reports notify the presenting scene without completing the presented view. The presentation supplies free content and a named footer.
+
+scene PictureSelection() {
+   title "Select pictures"
+   draft Picture.Title "No picture selected"
+   let Status = draft "Ready"
+   action OpenPicker() {
+      set Status "Open"
+      present PictureSelectionOverlay() {
+         Text ("Choose a picture to report")
+         @footer Count -> Text ("Choose from { Count } pictures")
+         on select SelectedTitle -> set Title SelectedTitle
+         on close -> set Status "Closed"
+      }
+   }
+
+   Col {
+      Text (Title)
+      Text (Status)
+      Button ("Choose photos") { on press -> OpenPicker }
+   }
+}
+
+view PictureSelectionOverlay() {
+   reports select Picture.Title
+   reports close
+   @footer(Count number) = empty
+
+   Col {
+      @@content
+      Button ("Sample picture") { on press -> report select "Sample picture" }
+      Button ("Second picture") { on press -> report select "Second picture" }
+      Button ("Close") {
+         on press -> {
+            report close
+            dismiss
+         }
+      }
+      @footer(2)
+   }
+}
+
+
+## Batch creation and action activity
+
+Live report handlers react to new reports; did report observes the latest. A separate concurrent batch shows independent background runs and activity phases.
+
+scene BatchCreation(Album) {
+   title "Batch creation"
+   draft Picture.Title "No live report"
+   action CreateAndWatch() {
+      do CreateReportedPictures(Album) {
+         on save SavedPicture -> set Title SavedPicture.Title
+      }
+   }
+
+   Col {
+      Button ("Create sequentially") { on press -> CreateAndWatch }
+      Text ("Live: { Title }")
+      when CreateReportedPictures {
+         did report save SavedPicture -> Text ("Latest: { SavedPicture.Title }")
+      }
+      Button ("Create concurrently") { on press -> do CreateTwoPictures(Album) }
+      activity CreateTwoPictures {
+         active -> "Saving two photos…"
+         failed Failure -> { Text (Failure.Message) }
+         completed -> "Both photos saved"
+      }
+   }
+}
+
+action CreateReportedPictures(Album) {
+   reports save Picture
+   do CreatePicture(Album)
+   -> FirstPicture
+   report save FirstPicture
+   do CreatePicture(Album)
+   -> SecondPicture
+   report save SecondPicture
+}
+
+action CreateTwoPictures(Album) {
+   #first, background
+   do CreatePicture(Album)
+   #second, background
+   do CreatePicture(Album)
+   wait #first, #second
+}
+
+
+## Print order and arithmetic
+
+The price estimate demonstrates all four arithmetic operators and reactive derived values, including a file-local unit price and a typed function.
+
+file
+let PricePerPrint = 2
+
+scene PrintOrder() {
+   title "Print order"
+   draft PictureQuantity 2
+   action AddPrint() {
+      add PictureQuantity 1
+      when PictureQuantity > 10 { set PictureQuantity 10 }
+   }
+   action RemovePrint() {
+      sub PictureQuantity 1
+      when PictureQuantity < 1 { set PictureQuantity 1 }
+   }
+   action AdjustPrints() {
+      when PictureQuantity { // Clamp using relative matchers.
+         < 1 -> set PictureQuantity 1
+         > 10 -> set PictureQuantity 10
+      }
+   }
+   let Subtotal = PrintSubtotal(PictureQuantity)
+   let WithDelivery = Subtotal + 4
+   let Total = WithDelivery - 1
+   let PerPerson = Total / 2
+
+   Col {
+      when PictureQuantity {
+         1 => "One print"
+         2 => "Two prints"
+         otherwise => {
+            Text ("{ PictureQuantity } prints")
+            Text ("Ready to order")
+         }
+      }
+      Button ("Add print") { on press -> AddPrint }
+      Button ("Remove print") { on press -> RemovePrint }
+      Button ("Double prints") {
+         on press -> {
+            mul PictureQuantity 2
+            do AdjustPrints()
+         }
+      }
+      Button ("Halve prints") {
+         on press -> {
+            div PictureQuantity 2
+            do AdjustPrints()
+         }
+      }
+      Text ("Total: ${ Total }")
+      Text ("Split between two: ${ PerPerson } each")
+   }
+}
+
+func PrintSubtotal(PictureQuantity) -> number {
+   return PictureQuantity * PricePerPrint
+}
+
+
+## Remaining design work
+
+Review these small, independent questions in order. Each isolates a new syntax, lowering or behavioral contract. Each question is followed by a proposed answer; the corresponding fenced code in Photos.compiled.ts is a proposed TypeScript lowering, not yet executable or type-checked runtime code. Refer to ../Decisions.md for settled behavior and ../Pre-MVP.md for implementation and acceptance tasks. Promote approved cases into the main example and remove their review sketches.
+
+
+## Small language and compilation questions
+
+
+
+## Action execution and ownership
+
+### 10. Failure recovery and resource cleanup
+
+How should typed recovery work, and when should resource cleanup be registered?
+
+'''
+   do ReadDocument() with recover Unavailable -> {
+      do ReadLocalDocument()
+      -> LocalDoc
+      complete LocalDoc
+   }
+   -> Doc
+
+   do OpenScratch()
+   with cleanup do ReleaseScratch(Scratch)
+   -> Scratch
+'''
+
+Recommendation: I would keep recovery attached to the deferred invocation and make the recovery body return normally or complete the enclosing action explicitly. Register cleanup synchronously after successful acquisition before the next suspension. The runtime owns executing all registered cleanups in reverse, including on cancellation; errors do not overwrite the initiating failure.
+
+
+### 11. Exact run handles and selecting a run
+
+How should a call identify its exact run separately from its result, and how should the last accepted run be selected?
+
+'''
+   do ReadDocument(): ReadRun
+   -> Doc
+
+   #build, background
+   do BuildGrid(): BuildRun
+
+   let Selected = last #build
+   check Selected
+   await Selected
+   -> Built
+'''
+
+Recommendation: I would avoid a second launch for joins. Use a named run binding at the call site; require a typed handle for exact selection, add last only for an explicitly scoped tag, and expose the success result of its existing wait. Admission order, not completion order, determines last. The already approved background API stays the default.
+
+
+### 12. Run collections and nested tracking
+
+How should a tagged parent identify nested child runs, and how should retained runs render independently?
+
+'''
+   activity #review.#packet
+
+   list BuildGrid runs / BuildRun {
+      BuildDetails(BuildRun)
+   }
+'''
+
+Recommendation: I would type the run collection as a distinct runtime handle, not an entity query or ordinary list. Lexical site identity plus parent-run identity scopes repeated nested labels; render one retained row per run with its opaque run identity as the key.
+
+
+### 13. Session-success handoff
+
+How should we distinguish deferred session-success handoff from immediately started background work?
+
+'''
+   background
+   action WarmPreviewOnce() {
+      do WarmPreview()
+   }
+
+   action SaveAndWarm() {
+      do WarmPreviewOnce()
+   }
+'''
+
+Recommendation: I would keep call-site background for immediate owned work and use an explicit handoff operation for after-success session work. Do not overload the background modifier on the action declaration; handoff registers one deferred invocation and launches only after successful owner cleanup, with a session owner. Reject a wait before release at compile time.
+
+
+### 14. Shared waiters versus ownership
+
+How should canceling one waiter differ from canceling the shared operation?
+
+'''
+   #preview, background
+   do PreviewTransfer(TransferRun)
+
+   #announce, background
+   do AnnounceTransfer(TransferRun)
+
+   cancel last #preview
+   // Explicitly cancelling TransferRun would stop the shared work.
+'''
+
+Recommendation: I would encode ownership in the context's run registry. Canceling the preview run stops only that waiter; TransferRun itself belongs to its owning scope. Only canceling TransferRun by explicit handle stops it and affects its remaining waiters. Late settled responses cannot resume canceled work.
+
+
+### 15. Typed phase boundaries and retained samples
+
+How should typed phase boundaries and retained samples compile, including interrupted phases?
+
+'''
+   action BuildGrid() {
+      phase building starts -> BuildStart, ends -> BuildEnd
+      start building BuildStart { Title "Floor plan" }
+      end building BuildEnd { Cells 4 }
+   }
+
+   view BuildStatus(BuildRun) {
+      when BuildRun {
+         did start building -> Start { Text (Start.Title) }
+         did end building -> End { Text (End.Cells) }
+      }
+   }
+'''
+
+Recommendation: I would infer a typed phase map from the declaration, expose it through the same action context, and use ordinary named start/end operations. The phase is not a separate run and its end is not action completion. Use the existing did-matcher shape for retained boundaries, with independent names and payloads; a failure or cancellation closes an unfinished phase without inventing an end.
+
+
+### 16. Acknowledgment, scope and overlapping activity
+
+Should acknowledgment change an action outcome, and how should overlapping activity declarations be handled?
+
+'''
+   activity BuildRun {
+      failed -> Failure {
+         Button ("Dismiss") { on press -> acknowledge Failure }
+      }
+   }
+   activity
+'''
+
+Recommendation: I would keep acknowledgment separate from failure and cancel status. It dismisses this retained presentation instance only. The compiler warns when an exact targeted activity overlaps a view's broader activity; it neither hides a match nor imposes a first-match winner. The runtime can render both if the author intends it.
+
+
+### 17. Tracking cardinality and batch lifetime
+
+How should a single picker prevent concurrent starts while a batch collection retains independent child outcomes?
+
+'''
+   phase @pickPhotos {
+      block concurrent
+   }
+   phase @imports / @import {
+      acknowledge yes
+   }
+'''
+
+Recommendation: I would specify these behaviors on typed track declarations, not on an ordinary progress phase. A singular track blocks a second admission by default for an interactive picker; a collection permits concurrent admissions. Acknowledgment retains terminal snapshots only, and acknowledging the batch releases its child snapshots together.
+
+
+## Provider and workspace contracts
+
+### 18. App provider selection and configuration
+
+How should one app select typed data, authentication and storage providers, including build variants?
+
+'''
+   let AppId = Firebase.AppId "albums-app"
+
+   Firebase.Datasource with { AppId }
+   Firebase.Authentication with { AppId }
+   Firebase.FileStorage with { AppId }
+
+   variant Test {
+      datasource PhotosMemory
+      storage PhotosMemoryStorage
+   }
+'''
+
+Recommendation: I would keep provider configuration as ordinary typed app entries, grouped by variant only where overrides differ. A compiler-selected configuration uses one app definition. Resolve workspace visibility statically; a test variant is not a separate app or a runtime conditional that can bypass capability checking.
+
+
+### 19. Declared provider capabilities and generated interface
+
+How should declared provider capabilities generate implementation contracts and be checked against an app?
+
+'''
+   sidecar PhotosRest is datasource {
+      supports query Pictures with Album
+      supports extend Pictures by cursor
+      supports create Picture
+      supports update Album
+      supports client conflict resolution
+   }
+
+   sidecar PhotosStorage is storage {
+      supports upload Image
+      supports cancel upload
+      supports upload progress
+   }
+'''
+
+Recommendation: I would compile each declared capability into a required typed operation in the provider interface, not inspect arbitrary provider code. Require an ordered per-parent range contract when used, and expose a typed conflict protocol only when declared. Validate every provider alternative that can serve the app, with no automatic fallback. The output shown is the generated implementation surface, not a second runtime registry.
+
+
+### 20. Manual demand, visibility and provider sessions
+
+Should views be able to request manual extension as well as automatic loading, and how should visibility be reported?
+
+'''
+   view ManualPictureList(Picture query) {
+      let PageSize = 24
+      when Pictures has more {
+         Button ("Load more") { on press -> extend Pictures PageSize }
+      }
+   }
+
+   sidecar AlbumPhotoGrid is view(Pictures) {
+      reports visiblePicturesChanged Pictures
+   }
+'''
+
+Recommendation: I would use the same consumer-owned session for manual and automatic demand. Do not extend a shared query descriptor directly; a consumer forwards a load-more request to its own session, which owns opaque cursors and retry. A visibility report conveys actual entity references and can trigger lazy prefetch, not a second storage query. Keep the declared sidecar report typed.
+
+A late response after switching album must not change another consumer's window. Keep typed, ordered, bounded provider requirements and retry semantics independent of presentation.
+
+
+## Native data and storage
+
+### 21. Storage-backed image values
+
+What should the File, Image and ByteSource contracts be, and how should a storage-backed image field work?
+
+'''
+   data Pictures / Picture {
+      Storage.Image
+   }
+
+   view PictureThumbnail(Picture) {
+      Thumbnail (Picture.Image)
+   }
+'''
+
+Recommendation: I would distinguish general readable bytes from a displayable Image and a File (named readable bytes); let a provider-backed stored image implement both file and image capabilities without exposing its internal URL or ID. Keep Thumbnail as a view/variant, not a language keyword. Prefer device for actual device APIs; storage remain a provider capability. A field descriptor declares storage handling, never starts transfer on assignment or render.
+
+
+### 22. Quiet native read and explicit picker
+
+How should quiet native browsing differ from explicitly requesting a file or photo picker?
+
+'''
+   view NativeLibrary() {
+      let Library = Photos.Library with { AutoPrompt no }
+      query Library.Photos {}
+      draft Attachment is maybe File = missing
+      action Choose() {
+         ask PickFile()
+         -> check Picked
+         set Attachment Picked
+      }
+      Col {
+         guard Library.Photos { unauthorized -> "Browsing is not authorized" }
+         Button ("Pick a file") { on press -> Choose }
+      }
+   }
+
+   sidecar NativeGetPhotos is action() {
+      completes with maybe list of NativePhoto
+   }
+'''
+
+Recommendation: I would use an ordinary reactive access result for browsing, with no permission prompt unless requested. Picker actions may complete successfully with missing or an empty list; permission denial or provider failure remains a distinct outcome. Mounting a view or assigning a file never uploads it.
+
+
+### 23. Explicit sidecar upload and commit
+
+How should an explicit sidecar upload carry typed failure, progress and cancellation through to data commit?
+
+'''
+   sidecar UploadPhoto is action(Photo NativePhoto, @upload) {
+      completes with storage.Image
+      fails with StorageUnavailable "Storage unavailable"
+   }
+
+   action ImportPhoto(Album, Photo NativePhoto, @upload) {
+      do UploadPhoto(Photo, @upload)
+      -> check UploadedImage
+      create Picture with { Album, Image UploadedImage }
+   }
+'''
+
+Recommendation: I would generate a typed sidecar contract for the stored image result and declared failure, with a managed context for progress and cancellation. The upload step must finish before the committing create begins. The data result is distinct from upload progress. A reused stored reference is not uploaded again.
+
+
+### 24. Collection-owned uploads and sibling cancellation
+
+How should dynamically registered child uploads join, cancel siblings and aggregate progress?
+
+'''
+   action UploadPhotos(Album, Photos) {
+      phase @uploads / @upload
+      loop Photos / Photo {
+         @upload
+         do background ImportPhoto(Album, Photo, @upload) {
+            did halt -> cancel @uploads
+         }
+      }
+      wait @uploads
+   }
+
+   view ImportStatus(ImportRun) {
+      Col {
+         progress @import
+         list @import.@uploads / @upload {
+            ImportPhotoStatus(@upload)
+         }
+      }
+   }
+'''
+
+Recommendation: I would use an explicit typed run collection owned by the batch. Each child starts under that collection, failure cancels outstanding siblings, and the collection join preserves the first initiating failure or cancellation. A parent progress view reads its child collection's aggregate by default when there is just one source; multiple sources require an explicit selection.
+
+
+### 25. Managed upload-before-commit and retry
+
+How do managed storage-backed create and retry preserve identity, progress and correct outcomes?
+
+'''
+   action ImportPicture(Album, LibraryPhoto) {
+      create Picture with { Album, Image LibraryPhoto.File }
+   }
+
+   view ImportUploadRow(Upload) {
+      Col {
+         when Upload did start uploading -> SourceImage {
+            Thumbnail (SourceImage)
+         }
+         Button ("Retry") { on press -> do ResumePictureImport(Upload) }
+      }
+   }
+
+   sidecar action ResumePictureImport(Upload) completes with Picture
+'''
+
+Recommendation: I would lower managed create to the same ordinary create call; compiler/provider metadata on the field selects the coordinated upload-before-commit protocol and declares the built-in uploading phase. Retry references the original mutation identity, not an invocation of create with copied values. Reconcile an unknown commit before reissuing work and clean only attempt-owned unused storage.
+
+
+### 26. Native contact sharing
+
+What should a native sharing action consider successful, and how should contact data be accessed?
+
+'''
+   use Contacts from @tao/native
+   sidecar action SharePicture(Storage.Image, Contact)
+
+   view ShareOverlay(Picture) {
+      query Contacts { Name, Photo }
+      action Share(Contact) {
+         do SharePicture(Picture.Image, Contact)
+      }
+      List (Contacts) {
+         @item Contact -> Button (Contact.Name) { on press -> do Share(Contact) }
+      }
+   }
+'''
+
+Recommendation: I would use typed device-provider access and an ordinary action whose success reflects an actual completed recipient share. Merely opening a system share sheet is not success. If an OS cannot establish delivery or cancellation, expose that uncertainty rather than claim delivery. The app can report the selected contact only on its intended success contract.
+
+
+## Synchronization and conflict resolution
+
+### 27. App-level conflict handling and property conflicts
+
+How should app-level conflict handling distinguish typed properties and remain independent of the initiating view?
+
+'''
+   app Photos { on conflict -> ConflictHandler } // existing app body
+
+   action ConflictHandler(Conflict) {
+      when Conflict is {
+         Album -> present AlbumConflictEditor(Album)
+         not Album -> present ConflictNotice(Conflict)
+      }
+   }
+
+   view AlbumConflictEditor(Conflict Album conflict) {
+      let Album = Conflict entity
+      Col {
+         when Album.Name has conflict {
+            Text ("Our edit: { Conflict our.Name }")
+            Text ("Theirs: { Conflict their.Name }")
+         }
+         when Album.Pictures has conflict { Text ("Pictures changed") }
+      }
+   }
+'''
+
+Recommendation: I would keep the handler required only for a provider declaring client-side resolution, with typed discriminated conflict references and persistent pending state. Generate a normal app handler and typed property lookups; a conflict query returns actual conflicting fields, not every difference. A dismissal never resolves the conflict.
+
+
+### 28. Proposal selection, editing and resolution
+
+See the real conflict resolution editor in #06. Propose an immutable conflict version to create a fresh unedited proposal, or propose an explicitly constructed draft to retain its edits. Resolve validates the selected base and current authoritative revision; preserve newer edits.
+
+
+## Acceptance and later exploration
+
+### 29. Persisted domain drafts
+
+How should a persisted domain draft differ from a live session run?
+
+'''
+   view RecoverableDraft(DraftKey) {
+      let Draft = draft "" (persist "draft:{ DraftKey }")
+      TextInput (Draft)
+   }
+'''
+
+Recommendation: Persist a domain draft and receipt by an explicit key, never a live run handle. This is pre-MBP work. Server transactions and replay safety are explored separately in ../Stockroom/Stockroom.server.tao.
+
+Reject a prompt within a replayable transaction, a persisted run handle, and waiting for deferred work that cannot start until the waiting scope exits.
+
+
+### 30. Structured concurrency and read-only races
+
+Do we need parallel scope, first-success racing and timeout syntax beyond explicit owned runs?
+
+'''
+   parallel all Photos / Photo {
+      @upload
+      do ImportPhoto(Album, Photo, @upload)
+   }
+
+   timeout 3 seconds {
+      race first complete @reads {
+         @read
+         do ReadThumbnailFromCache(Picture)
+         @read
+         do ReadThumbnailFromStorage(Picture)
+      }
+      -> check Thumbnail
+   }
+'''
+
+Recommendation: I would get the explicit ownership, collection and cancellation semantics correct first. Defer parallel-all shorthand and timeout/race syntax until a real use case remains verbose; implement later as normal managed combinators, not a new scheduler. Race only equivalent reads; a missing candidate cannot cancel a viable one; timeout or first success cancels and joins remaining owned work. No speculative mutation racing.
+
+
+### 31. Deterministic tests and injected services
+
+How should integration tests replace providers, control time and inject deterministic outcomes?
+
+'''
+   test "load another page without a real server" {
+      run Photos with Test
+      datasource seed 25 Pictures with Album
+      press "Load more"
+      expect count Pictures 25
+   }
+
+   clock simulated
+   storage upload Photo completes with StoredImage after 2 seconds
+   datasource create Picture confirms after 4 seconds from mutation
+   advance 2 seconds
+   expect @upload is active
+'''
+
+Recommendation: I would start with the smallest test DSL wrapping the actual compiler/runtime and app provider selection. Use a simulated clock only inside the harness, deterministic storage and data schedules, and user-like interactions. The emitted TypeScript is test-harness code, not app runtime output.
+
+Additional acceptance scenarios: Delay upload completion until after cancellation; reject a saved offline rename after reopening; preserve newer typing; confirm an exact mutation independently of matching values. Test stale paginated results, successful and failed recovery, cleanup order and late prompt responses.
+
+
+### 32. Generated inputs, property tests and state exploration
+
+How should generated inputs, shrinking, replay and finite-state exploration be expressed?
+
+'''
+   test "pagination never skips or duplicates a picture" {
+      generate Count number from 0 through 100
+      generate PageSize number from 1 through 24
+      // Assert ordered results with no gaps or duplicate identities.
+   }
+
+   verify "the import never reports success before the create is confirmed" {
+      explore events {
+         storage upload complete
+         datasource create reject
+         datasource create confirm
+         cancel @upload
+      }
+      always {
+         expect @upload did complete implies datasource create confirmed
+         expect confirmed Picture count <= 1
+      }
+   }
+'''
+
+Recommendation: I would start with parameterized property cases and reproducible seeds, then add finite-state exploration over pending events when deterministic scenarios are working. Reuse tested application behavior, not a parallel model of its implementation. Emit harness invocations, preserve the smallest known failing inputs and event sequence, and enforce opaque entity identity rather than exposing an ID to Tao.
+
+Also generate merge drafts to test unchanged fields and equal values; vary cancellation and completion ordering for uploads, and newer authoritative versions and pending edits for sync.
+
+
+### 33. Compiler and Studio invalidation
+
+How should compiler and Studio tests verify invalidation when a definition, effective contract or capability changes?
+
+'''
+   test "a label-only edit refreshes the affected view" {
+      edit AlbumPictures replace "Load more" with "More photos"
+      expect regenerated definition AlbumPictures
+      expect reused typecheck ImportPhoto
+   }
+   test "a changed public contract rechecks its consumers" {
+      edit AlbumPhotoGrid replace signature (Pictures) with (Pictures, Title text)
+      expect rechecked definition AlbumPictures
+      expect diagnostic missing argument Title at AlbumPhotoGrid(Pictures)
+   }
+'''
+
+Recommendation: I would use small compiler-harness tests with explicit edit and expected reuse/invalidation assertions. Cache by definition identity, normalized syntax and effective referenced contracts; a body edit can affect preview without invalidating callers' type checks, while a changed inferred contract or provider capability triggers dependent validation. The output is harness TypeScript, not application production code.
+
+
+### 34. Scoped change history and monitoring
+
+Use the explicit monitor and history contract established in #06.
+
+'''
+   view PictureChangeInspector(Picture) {
+      let TitleMonitor = monitor Picture.Title
+
+      Col {
+         Text ("Current: ${ Picture.Title }")
+         list versions TitleMonitor / TitleVersion {
+            Text (TitleVersion)
+         }
+      }
+   }
+'''
+
+Decision: use explicit monitor values, retaining all observed changes for their owning scope, and release on scope exit. Declare a separate monitor for a draft when edit history is needed; a draft itself holds outstanding edits. History elision and implicit monitoring are not initial behavior. See #06.

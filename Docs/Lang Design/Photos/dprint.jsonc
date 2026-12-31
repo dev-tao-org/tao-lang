@@ -1,0 +1,5 @@
+// These design examples intentionally preserve authored line breaks.
+{
+  "extends": "../../../.config/dprint.jsonc",
+  "excludes": ["**/*"],
+}

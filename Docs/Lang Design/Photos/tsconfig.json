@@ -1,0 +1,21 @@
+{
+   "compilerOptions": {
+      "target": "ESNext",
+      "lib": ["ESNext"],
+      "module": "ESNext",
+      "moduleResolution": "Bundler",
+      "strict": true,
+      "noEmit": true,
+      "skipLibCheck": false,
+      "types": [],
+      "paths": {
+         "tao/runtime": ["./tao/runtime/runtime.d.ts"],
+         "tao/platform": ["./tao/platform/react-native.ts"],
+         "@tao/ui": ["./tao/ui.compiled.d.ts"],
+         "@tao/navigation": ["./tao/navigation.d.ts"],
+         "react": ["../../../ts/7-runtime/node_modules/@types/react/index.d.ts"],
+         "react-native": ["../../../ts/7-runtime/node_modules/react-native/types/index.d.ts"]
+      }
+   },
+   "include": ["Photos.compiled.ts", "tao/**/*.ts"]
+}

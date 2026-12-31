@@ -1,0 +1,142 @@
+# Stockroom — post-MVP server execution exploration
+
+Stockroom reserves limited inventory. Two clients can request the last available item, but only one may reserve it. Expiring a reservation must return the allocated stock exactly once. This is a small illustrative app, not implemented Tao syntax, an actual backend, or an approved server contract. The paired TypeScript contains proposed calls only.
+
+use Col, Text, Button, List, TextInput from @tao/ui
+use StackNavigation from @tao/navigation
+
+public app Stockroom {
+   StackNavigation with { Home }
+   server on every 5 minutes -> do ExpireReservations()
+   server on created Reservation -> do NotifyReserved(Reservation)
+}
+
+type ReservationStatus is one of held, completed, expired
+type Quantity is number
+
+data Products / Product {
+   Name text (index)
+   Available number
+   Price number
+   Reservations
+}
+
+data Reservations / Reservation {
+   Product
+   Quantity
+   Total number
+   ExpiresAt time
+   Status ReservationStatus
+}
+
+
+## Client interaction
+
+The client displays inventory, but never decides whether a reservation can safely commit. An ordinary rename submits a replacement from the client, while the Reserve action crosses the server boundary.
+
+scene Home() {
+   query Products { Name, Available }
+   List (Products) { @item ProductRow }
+}
+
+view ProductRow(Product) {
+   let Name = draft Product.Name
+   let Notice = draft ""
+   action RequestReservation() {
+      do Reserve(Product, Quantity 1)
+      -> Reservation
+      set Notice "Reserved until { Reservation.ExpiresAt }"
+   }
+   Col {
+      TextInput (Name)
+      Text ("Available: { Product.Available }")
+      Button ("Reserve") { on press -> RequestReservation }
+      Button ("Save name") { on press -> update Product with { Name } }
+      Text (Notice)
+   }
+}
+
+
+## Server execution
+
+The server modifier selects execution location. The server validates the caller, resolves the entity reference against authorized current data, and evaluates only the declared typed expression. Client arguments are captured and serialized; server fields are not captured as client values. A client call can suspend; a server-to-server invocation does not require another network round trip.
+
+server func Quote(Product.Price, Quantity) -> number {
+   return Price * Quantity
+}
+
+server action Reserve(Product, Quantity) {
+   completes with Reservation
+   do ReserveStock(Product, Quantity)
+   -> Reservation
+   complete Reservation
+}
+
+A server transaction re-reads and checks capacity in the same atomic database work as creating the reservation. A failed check aborts all writes; do not prompt, send notifications or perform external work inside a replayable transaction. Retries of the same request must not allocate a second reservation.
+
+server transaction ReserveStock(Product, Quantity) -> Reservation {
+   query Product { Available, Price }
+   check Quantity > 0 { fail InvalidQuantity }
+   check Product.Available >= Quantity { fail OutOfStock }
+   server update Product { Available -> Available - Quantity }
+   let Total = Quote(Product.Price, Quantity)
+   create Reservation with { Product, Quantity, Total, ExpiresAt (now + 5 minutes), Status held }
+   return Reservation
+}
+
+server action ReceiveStock(Product, Quantity) {
+   check Quantity > 0 { fail InvalidQuantity }
+   server update Product { Available -> Available + Quantity }
+}
+
+
+## Scheduled work and events
+
+The scheduled action selects overdue reservations. Its transaction rechecks status and time on the server before releasing stock, so two workers cannot expire the same reservation twice. The event handler is triggered from committed data, not an optimistic client change. External notifications must deduplicate retries using a stable event identity.
+
+server action ExpireReservations() {
+   query Reservations { with Status held, where ExpiresAt <= now }
+   loop Reservations / Reservation { do ExpireReservation(Reservation) }
+}
+
+server transaction ExpireReservation(Reservation) {
+   query Reservation { Status, ExpiresAt, Product, Quantity }
+   check Reservation.Status is held
+   check Reservation.ExpiresAt <= now
+   server update Reservation.Product { Available -> Available + Reservation.Quantity }
+   update Reservation with { Status expired }
+}
+
+server sidecar NotifyReserved is action(Reservation)
+
+
+## Additional transformation shapes
+
+These independent examples extend the sample schema conceptually: Notes text, Tags set of text, Favorite yes/no, Shelf.Products ordered entity relation, Metadata keyed text values. They are alternative server transforms to explore, not an action executing every operation. Each expression is type-checked and compiled into serializable operations, with its field argument bound on the server. Order-dependent operations are not automatically conflict-free.
+
+'''
+   server update Product { Available -> Available + 1, Name -> Name + " suffix" }
+   server update Product { Available -> Available - 1, Name -> "Prefix " + Name }
+   server update Product { Name -> "Prefix " + Name + " suffix" }
+   server update Product { Available -> Available * 2 }
+   server update Product { Available -> Available / 2 }
+   server update Product { Available -> Min(Available, 10) }
+   server update Product { Available -> Max(Available, 1) }
+   server update Product { Available -> Clamp(Available, 1, 10) }
+   server update Product { Favorite -> not Favorite }
+   server update Product { Tags -> Tags + Tag }
+   server update Product { Tags -> Tags - Tag }
+   server update Product { Tags -> Tags + NewTags }
+   server update Product { Tags -> Tags - RemovedTags }
+   server update Shelf { Products -> Products + Product }
+   server update Shelf { Products -> Product + Products }
+   server update Shelf { Products -> Products - Product }
+   server update Shelf { Products -> InsertBefore(Products, Product, Anchor) }
+   server update Shelf { Products -> MoveAfter(Products, Product, Anchor) }
+   server update Product { Notes -> ReplaceAll(Notes, "old", "new") }
+   server update Product { Notes -> Trim(Notes) }
+   server update Product { Metadata -> Put(Metadata, Key, Value) }
+   server update Product { Metadata -> RemoveKey(Metadata, Key) }
+'''
+
+Questions to settle later: Which operations each provider guarantees, which pure functions are supported in server expressions, client-to-server cancellation and offline queuing, authorization, idempotency, transaction isolation and retry, and durable scheduling and event delivery. The existing client-side compiler and runtime are unchanged.
