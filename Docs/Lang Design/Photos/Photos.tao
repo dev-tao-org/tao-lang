@@ -81,11 +81,7 @@ scene PictureLibrary() {
    Col {
       Button ("Browse gallery") { on press -> show PictureGallery() }
       Col {
-         guard Pictures {
-            loading -> "Loading photos…"
-            unavailable -> "Photos unavailable"
-            failed -> "Could not load photos"
-         }
+         guard Pictures
          List (Pictures) {
             @key Picture -> Picture
             @item PictureRow
@@ -509,6 +505,7 @@ scene BatchCreation(Album) {
 
    Col {
       Button ("Create sequentially") { on press -> CreateAndWatch }
+      activity CreateReportedPictures
       Text ("Live: { Title }")
       when CreateReportedPictures {
          did report save SavedPicture -> Text ("Latest: { SavedPicture.Title }")
@@ -760,11 +757,17 @@ Should acknowledgment change an action outcome, and how should overlapping activ
 
 '''
    activity BuildRun {
-      failed -> Failure {
+      failed Failure -> {
          Button ("Dismiss") { on press -> acknowledge Failure }
       }
    }
    activity
+
+   activity CreatePicture {
+      active -> "Creating picture…"
+      failed -> "Could not create picture"
+      completed Picture -> Text (Picture.Title)
+   }
 '''
 
 Recommendation: I would keep acknowledgment separate from failure and cancel status. It dismisses this retained presentation instance only. The compiler warns when an exact targeted activity overlaps a view's broader activity; it neither hides a match nor imposes a first-match winner. The runtime can render both if the author intends it.

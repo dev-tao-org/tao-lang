@@ -134,7 +134,7 @@ export type Render = (node: Renderable) => void
 export interface RenderContext {
    𝑟: Render
    content(): void
-   guard<T>(value: Value<T>, cases: GuardCases): void
+   guard<T>(value: Value<T>, cases?: GuardCases): void
    list<Item>(items: 𝕃<Item>, body: (item: Item, context: RenderContext) => void): void
    when(condition: Core.boolean, body: (context: RenderContext) => void): void
    when<Args extends unknown[]>(match: RetainedReport<Args>, body: (...args: [...Args, RenderContext]) => void): void
@@ -143,7 +143,7 @@ export interface RenderContext {
    when<T extends Value<unknown>>(value: T, cases: ValueCases<NoInfer<T>>): void
    when<R, Args extends unknown[], Reports extends ReportMap>(target: ActionDefinition<R, Args, Reports> | Run<R, Reports>, cases: readonly RetainedReportCase<NoInfer<Reports>>[]): void
    activity(cases?: ActivityCases): void
-   activity<R, Args extends unknown[], Reports extends ReportMap>(target: ActionDefinition<R, Args, Reports> | Run<R, Reports>, cases?: ActivityCases): void
+   activity<R, Args extends unknown[], Reports extends ReportMap>(target: ActionDefinition<R, Args, Reports> | Run<R, Reports>, cases?: ActivityCases<R>): void
 }
 // List owns these slot registrations; the configuration body runs even with zero items.
 export interface ListContext<T> extends RenderContext {
@@ -163,10 +163,10 @@ export interface SceneContext extends RenderContext {
 // Tao validates the alternating match/branch structure; the flat array preserves arbitrary case counts.
 type ValueCases<T> = readonly (T | typeof otherwise | ((context: RenderContext) => void))[]
 // Activity dispatches by outcome for each matching occurrence; it is not an ordered first-match expression.
-export interface ActivityCases {
+export interface ActivityCases<Result = void> {
    active?: (context: RenderContext) => void
    failed?: (failure: Failure, context: RenderContext) => void
-   completed?: (context: RenderContext) => void
+   completed?: (...args: [Result] extends [void] ? [context: RenderContext] : [result: Result, context: RenderContext]) => void
 }
 type SlotMap = Record<string, unknown[]>
 export interface SlotRenderContext<Slots extends SlotMap = {}> {

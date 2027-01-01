@@ -81,11 +81,7 @@ let PictureLibrary = scene(function PictureLibrary({𝑟,title}:𝑆) {
    𝑟( Col().𝔹(({ 𝑟 }) => {
       𝑟( Button ( 𝕋`Browse gallery` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( PictureGallery( undefined ) )) ) }) )
       𝑟( Col().𝔹(({ 𝑟, guard }) => {
-         guard( Pictures, [
-            loading, ({ 𝑟 }) => 𝑟( 𝕋`Loading photos…` ),
-            unavailable, ({ 𝑟 }) => 𝑟( 𝕋`Photos unavailable` ),
-            failed, ({ 𝑟 }) => 𝑟( 𝕋`Could not load photos` ),
-         ] )
+         guard( Pictures )
          𝑟( List ( Pictures ).𝔹(({ key, item, empty }) => {
             key((Picture: Picture) => Picture)
             item( PictureRow )
@@ -509,6 +505,7 @@ let BatchCreation = scene(function BatchCreation(Album: Album, {𝑟,title}:𝑆
 
    𝑟( Col().𝔹(({ 𝑟, when, activity }) => {
       𝑟( Button ( 𝕋`Create sequentially` ).𝔹(({ on }) => { on( "press", CreateAndWatch ) }) )
+      activity( CreateReportedPictures )
       𝑟( Text ( 𝕋`Live: ${ Title }` ) )
       when( CreateReportedPictures.did.report( "save" ),
          (SavedPicture, { 𝑟 }) => 𝑟( Text ( 𝕋`Latest: ${ SavedPicture.Title }` ) )
@@ -765,6 +762,12 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //       },
 //    } )
 //    activity()
+
+//    activity( CreatePicture, {
+//       active: ({𝑟}) => 𝑟( 𝕋`Creating picture…` ),
+//       failed: (_Failure, {𝑟}) => 𝑟( 𝕋`Could not create picture` ),
+//       completed: (Picture, {𝑟}) => 𝑟( Text( Picture.Title ) ),
+//    } )
 // '''
 
 // Recommendation: I would keep acknowledgment separate from failure and cancel status. It dismisses this retained presentation instance only. The compiler warns when an exact targeted activity overlaps a view's broader activity; it neither hides a match nor imposes a first-match winner. The runtime can render both if the author intends it.
