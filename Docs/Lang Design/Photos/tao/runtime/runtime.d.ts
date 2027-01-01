@@ -37,12 +37,15 @@ export interface Version<T> {
    readonly [versionType]: T
    is(source: Version<T>): Core.boolean
 }
-export type Draft<T extends Value<unknown>> = T & { readonly [draftType]: T; readonly has: {readonly edits: Core.boolean}; readonly is: T["is"] & {readonly proposal: Core.boolean} }
+export type Draft<T extends Value<unknown>> = T & { readonly [draftType]: T; readonly has: {readonly edits: Core.boolean} }
+export type DataDraft<T extends Value<unknown>> = Draft<T> & { readonly has: { readonly conflicts: Core.boolean } }
 export type Local<T extends Value<unknown>> = T & { readonly [localType]: T }
 export type Editable<T extends Value<unknown>> = Draft<T> | Local<T>
-export type EntityDraft<S extends Schema> = Draft<Entity<S>> & { [K in keyof S]: Draft<Fields<S>[K]> }
+export type EntityDraft<S extends Schema> = DataDraft<Entity<S>> & { [K in keyof S]: DataDraft<Fields<S>[K]> }
+type FixedEntityDraft<S extends Schema> = Draft<Entity<S>> & { [K in keyof S]: Draft<Fields<S>[K]> }
 export const draft: {
-   use<S extends Schema>(initial: Entity<S> | EntityVersion<S>): EntityDraft<S>
+   use<S extends Schema>(initial: Entity<S>): EntityDraft<S>
+   use<S extends Schema>(initial: EntityVersion<S>): FixedEntityDraft<S>
    use<T extends Value<unknown>>(initial: T): Draft<T>
 }
 export const local: {
@@ -61,14 +64,7 @@ export const monitor: { use<T extends Value<unknown>>(source: T): Monitor<T> } &
 export function versions<T extends Value<unknown>>(source: Monitor<T>): 𝕃<ObservedVersion<T>>
 export function reset<T extends Value<unknown>>(target: Editable<T> | Monitor<T>): void
 export type EntityVersion<S extends Schema> = Version<Entity<S>> & Readonly<Fields<S>> & {readonly [entityVersionType]: S}
-export interface ConflictOf<E extends DataEntity> {
-   readonly entity: E
-   readonly our: EntityVersion<E[typeof entityType]>
-   readonly their: EntityVersion<E[typeof entityType]>
-   readonly proposal: Maybe<EntityDraft<E[typeof entityType]>>
-   readonly has: {readonly proposal: Core.boolean}
-}
-export function propose<S extends Schema>(candidate: EntityVersion<S> | EntityDraft<S>): void
+export function resolve<T extends Value<unknown>>(target: DataDraft<T>): void
 
 // Missing values or false Boolean predicates signal normal completion of the current managed invocation; a supplied failure branch can signal a typed failure. No mutable global action context.
 export function check<T>(result: T, onMissing?: () => never): asserts result is Exclude<T, undefined>
@@ -262,7 +258,6 @@ export interface ActionContext {
    create<S extends Schema>(collection: DataCollection<S>, fields: CreateFields<S>): Promise<data<DataCollection<S>>>
    update<S extends Schema>(entity: Entity<S>, fields: Partial<Fields<NoInfer<S>>> | EntityDraft<NoInfer<S>>): Promise<void>
    𝕕elete<S extends Schema>(entity: Entity<S>): Promise<void>
-   resolve<E extends DataEntity>(conflict: ConflictOf<E>): Promise<void>
 }
 export function action<R>(body: (context: ActionContext) => R | Promise<R>): ActionDefinition<R>
 export function action<Args extends unknown[], R>(body: (...args: [...Args, ActionContext]) => R | Promise<R>): ActionDefinition<R, Args>

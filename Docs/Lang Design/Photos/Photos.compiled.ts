@@ -1,4 +1,4 @@
-/*     PRELUDE:     */ import { yes, not, check, type τ, type Maybe, type LinkSpec, type DataCollection, type caseType, type ActionContext as 𝐴, type ActionDefinition, type ConflictOf, monitor, versions, reset, propose, type RenderContext as 𝑅, type PromptContext as 𝑃, type SceneContext as 𝑆, type ViewReportContext as 𝑉, type ActionReportContext as 𝑄, app, design, view, scene, prompt, func, local, draft, action, wait, 𝔸, otherwise, missing, present, oneOf, data, link, query, loading, unavailable, failed, ℕ, 𝕋, 𝑒, ᐩ, ー, х, 𝘭, 𝑠, set } from 'tao/runtime'
+/*     PRELUDE:     */ import { yes, not, check, type τ, type Maybe, type LinkSpec, type DataCollection, type caseType, type ActionContext as 𝐴, type ActionDefinition, monitor, versions, reset, resolve, type RenderContext as 𝑅, type PromptContext as 𝑃, type SceneContext as 𝑆, type ViewReportContext as 𝑉, type ActionReportContext as 𝑄, app, design, view, scene, prompt, func, local, draft, action, wait, 𝔸, otherwise, missing, present, oneOf, data, link, query, loading, unavailable, failed, ℕ, 𝕋, 𝑒, ᐩ, ー, х, 𝘭, 𝑠, set } from 'tao/runtime'
 
 
 
@@ -208,7 +208,7 @@ let PictureView = view((Picture: Picture, {𝑟}:𝑅) => {
 
 // ## Albums and query cardinality
 
-// The album preview loads at most four pictures; detail navigation requests the full relation. A unique name supports required and optional singular lookups without exposing entity IDs.
+// The album preview loads at most four pictures; detail navigation requests the full relation. A unique name supports required and optional singular lookups without exposing entity IDs. AlbumDetails uses ordinary draft binding and update; the core input and runtime provide default conflict indication and resolution without additional author code.
 
 let AlbumBrowser = scene(function AlbumBrowser({𝑟,title}:𝑆) {
    title( 𝕋`Albums` )
@@ -220,6 +220,7 @@ let AlbumBrowser = scene(function AlbumBrowser({𝑟,title}:𝑆) {
       list( Albums, (Album: Album, { 𝑟, list }) => {
          𝑟( AlbumPreview( Album ) )
          𝑟( Button ( 𝕋`Open album` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( AlbumDetails( Album ) )) ) }) )
+         𝑟( Button ( 𝕋`Custom editor` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( CustomAlbumEditor( Album ) )) ) }) )
          𝑟( Button ( 𝕋`Open by name` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( AlbumByName( Album.Name ) )) ) }) )
          𝑟( Button ( 𝕋`Create pictures` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( PictureEditor( Album ) )) ) }) )
          𝑟( Button ( 𝕋`Batch creation` ).𝔹(({ on }) => { on( "press", 𝔸(({ show }) => show( BatchCreation( Album ) )) ) }) )
@@ -275,33 +276,6 @@ let AlbumDetails = scene((Album: Album, {𝑟}:𝑆) => {
          item((Picture: Picture, { 𝑟 }) => 𝑟( Picture.Title ))
          empty(({ 𝑟 }) => 𝑟( 𝕋`No album photos` ))
       }) )
-   }) )
-})
-
-let ConflictProposalEditor = scene((Conflict: ConflictOf<Album>, {𝑟,title}:𝑆) => {
-   title( 𝕋`Resolve album conflict` )
-   let Album = Conflict.entity
-   let OurDraft = draft.use( Conflict.our )
-   let NameMonitor = monitor.use( Album.Name )
-
-   let ChooseOurs = action(() => propose( OurDraft ))
-   let ChooseTheirs = action(() => propose( Conflict.their ))
-   let Save = action(async ({resolve}:𝐴) => { await resolve( Conflict ) })
-
-   𝑟( Col().𝔹(({𝑟,when,list}) => {
-      𝑟( Text( 𝕋`Current album name: ${ Album.Name }` ) )
-      𝑟( Text( 𝕋`Our submitted name: ${ Conflict.our.Name }` ) )
-      𝑟( TextInput( OurDraft.Name ) )
-      𝑟( Button( 𝕋`Use edited ours` ).𝔹(({on}) => on( "press", ChooseOurs )) )
-      𝑟( Text( 𝕋`Server name: ${ Conflict.their.Name }` ) )
-      𝑟( Button( 𝕋`Use server version` ).𝔹(({on}) => on( "press", ChooseTheirs )) )
-      when( NameMonitor.did.change, () => 𝑟( Text( 𝕋`The album changed while this editor was open` ) ) )
-      when( Conflict.has.proposal, () => {
-         let Proposal = Conflict.proposal!
-         𝑟( TextInput( Proposal.Name ) )
-         when( OurDraft.is.proposal, () => 𝑟( Text( 𝕋`Our edited draft selected` ) ) )
-      } )
-      𝑟( Button( 𝕋`Resolve conflict` ).𝔹(({on}) => on( "press", Save )) )
    }) )
 })
 
@@ -822,7 +796,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //       extend(cursor: Cursor, request: OrderedRangeRequest): Promise<QueryPage<Picture>>
 //       create(request: CreateRequest<Picture>): Promise<MutationResult<Picture>>
 //       update(request: UpdateRequest<Album>): Promise<MutationResult<Album>>
-//       resolve(request: ConflictResolution): Promise<ConflictResolutionResult>
+//       // Conditional update reports conflicts; local resolve is not a provider operation.
 //    }
 
 //    /* sidecar */
@@ -1009,38 +983,53 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 // ## Synchronization and conflict resolution
 
-// ### 27. App-level conflict handling and property conflicts
+// ### 27. Unified draft conflicts and default handling (decided)
 
-// How should app-level conflict handling distinguish typed properties and remain independent of the initiating view?
+// Decided: AlbumDetails demonstrates the default experience. An ordinary live draft bound to a core UI input displays a small conflict indicator when the data source reports a conflict. Tapping the indicator or attempting an update with unresolved conflicts opens a standard resolution overlay, even when an app's custom input does not display that indicator. Successful custom resolution bypasses the overlay; closing it does not resolve the conflict. No custom conflict UI or explicit check is required on the happy path.
 
-// ''' Proposed TypeScript
-// // In the existing app: on("conflict", ConflictHandler)
-
-// let ConflictHandler = action((Conflict: Conflict, {present}:𝐴) => {
-//    when( Conflict, [
-//       Conflict => Conflict.is( $Albums ), Album => present( AlbumConflictEditor( Album ) ),
-//       otherwise, () => present( ConflictNotice( Conflict ) )
-//    ] )
-// })
-
-// let AlbumConflictEditor = view((Conflict: AlbumConflict, {𝑟}:𝑅) => {
-//    let Album = Conflict.entity
-//    𝑟( Col().𝔹(({𝑟,when}) => {
-//       when( Album.Name.has.conflict, () => {
-//          𝑟( Text( 𝕋`Our edit: ${ Conflict.our.Name }` ) )
-//          𝑟( Text( 𝕋`Theirs: ${ Conflict.their.Name }` ) )
-//       } )
-//       when( Album.Pictures.has.conflict, () => 𝑟( Text( 𝕋`Pictures changed` ) ) )
-//    }) )
-// })
-// '''
-
-// Recommendation: I would keep the handler required only for a provider declaring client-side resolution, with typed discriminated conflict references and persistent pending state. Generate a normal app handler and typed property lookups; a conflict query returns actual conflicting fields, not every difference. A dismissal never resolves the conflict.
+// The runtime supplies conflict metadata and preserves local edits and later typing. Unedited data stays live. Online and offline rejection use the same presentation path, including reopening after the original editor closes. The draft conflict model and custom resolution are described in #28.
 
 
-// ### 28. Proposal selection, editing and resolution
+// ### 28. Live draft conflict state and resolution (decided)
 
-// See the real conflict resolution editor in #06. Propose an immutable conflict version to create a fresh unedited proposal, or propose an explicitly constructed draft to retain its edits. Resolve validates the selected base and current authoritative revision; preserve newer edits.
+// A draft of a live data item is a reactive overlay: the item reference, sparse local edits, and the subset of edited properties with unresolved conflicts. No separately captured version or conflict-owned proposal is required. A property reads its edit if present, otherwise the current live value. Stable bound property values observe local edits and authoritative updates.
+
+// When an authoritative change overlaps an outstanding edit or the data source reports a conflicting write, mark that property as conflicting without discarding its edit. Unedited fields remain live. Resolve a property or the entire draft to acknowledge the current conflicts without saving or clearing the edits. A subsequent overlapping change marks that property conflicting again. Reset discards the selected edit and its conflict; it reads the live value instead.
+
+// The custom editor displays the current live name alongside the edited name. Keep mine resolves only that property; Keep all edits resolves all currently conflicting properties. Ordinary Save submits the sparse edits. The default UI from #27 handles any remaining conflicts.
+
+let CustomAlbumEditor = scene((Album: Album, {𝑟,title}:𝑆) => {
+   title( 𝕋`Edit album` )
+   let EditedAlbum = draft.use( Album )
+   𝑟( Col().𝔹(({𝑟,when}) => {
+      𝑟( TextInput( EditedAlbum.Name ) )
+      when( EditedAlbum.Name.has.conflicts, ({𝑟}) => {
+         𝑟( Text( 𝕋`Current server name` ) )
+         𝑟( Text( Album.Name ) )
+         𝑟( Row().𝔹(({𝑟}) => {
+            𝑟( Button( 𝕋`Use server` ).𝔹(({on}) => on( "press", 𝔸(() => reset( EditedAlbum.Name )) )) )
+            𝑟( Button( 𝕋`Keep mine` ).𝔹(({on}) => on( "press", 𝔸(() => resolve( EditedAlbum.Name )) )) )
+         }) )
+      })
+      when( EditedAlbum.has.conflicts, ({𝑟}) => {
+         𝑟( Button( 𝕋`Keep all edits` ).𝔹(({on}) => on( "press", 𝔸(() => resolve( EditedAlbum )) )) )
+      })
+      𝑟( Button( 𝕋`Save` ).𝔹(({on}) => on( "press", 𝔸(async ({update}) => { await update( Album, EditedAlbum ) }) )) )
+   }) )
+})
+
+// The runtime processes authoritative changes and local resolution in order. Resolve acknowledges only the conflicting state shown to the user; a later change cannot be silently acknowledged. The provider validates the write atomically, including changes the client has not yet received. Opaque provider preconditions and exact operation identity are implementation machinery, not a version object attached to every draft or an against clause. Provider acceptance reconciles only submitted edits; preserve later typing and pending conflicts. Reported conflicts do not disappear merely because values happen to match. Cooperative editing and explicit snapshot syntax remain separate.
+
+// Illustrative runtime and provider interface, not a second public API.
+// type DraftState<T extends object> = { item: T, edits: Partial<T>, conflicts: Set<keyof T> }
+// type Write<T extends object> = { itemId: ItemId, operationId: OperationId,
+//    edits: Partial<T>,
+//    precondition: OpaquePrecondition }
+// type WriteResult<T extends object> = { status: "accepted", authoritative: T } | { status: "conflict", authoritative: T, fields: (keyof T)[] }
+//    | { status: "failed", failure: Failure }
+// interface DataSource<T extends object> { update(write: Write<T>): Promise<WriteResult<T>> }
+// Existing subscription delivers authoritative changes independently of write outcome.
+// The exact opaque precondition representation and fallback when the source cannot identify individual conflicting fields remain implementation questions.
 
 
 // ## Acceptance and later exploration
