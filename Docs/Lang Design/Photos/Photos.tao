@@ -504,10 +504,10 @@ action CreateReportedPictures(Album) {
 }
 
 action CreateTwoPictures(Album) {
-   #first, background
-   do CreatePicture(Album)
-   #second, background
-   do CreatePicture(Album)
+   #first
+   background do CreatePicture(Album)
+   #second
+   background do CreatePicture(Album)
    wait #first, #second
 }
 
@@ -636,10 +636,10 @@ Decided: named invocations reuse singular/plural declarations; execution policy 
    do ReadDocument()
    -> Doc
 
-   #first, background
-   do CreatePicture(Album)
-   #second, background
-   do CreatePicture(Album)
+   #first
+   background do CreatePicture(Album)
+   #second
+   background do CreatePicture(Album)
    wait #first  -> FirstPicture,
         #second -> SecondPicture
    // Either result binding may be omitted independently.
@@ -653,8 +653,8 @@ Decision: singular-only identifies the latest accepted invocation in its owning 
 Decided: one naming system for exact runs and their collections; nested tracking and retention details remain open.
 
 '''
-   #builds / #build, background
-   do BuildGrid()
+   #builds / #build
+   background do BuildGrid()
    // Within the scope that created this run:
    cancel #build
 
@@ -690,11 +690,11 @@ Recommendation: I would keep call-site background for immediate owned work and u
 How should canceling one waiter differ from canceling the shared operation?
 
 '''
-   #preview, background
-   do PreviewTransfer(TransferRun)
+   #preview
+   background do PreviewTransfer(TransferRun)
 
-   #announce, background
-   do AnnounceTransfer(TransferRun)
+   #announce
+   background do AnnounceTransfer(TransferRun)
 
    cancel #preview
    // Explicitly cancelling TransferRun would stop the shared work.
@@ -911,7 +911,7 @@ How should dynamically registered child uploads join, cancel siblings and aggreg
       phase @uploads / @upload
       loop Photos / Photo {
          @upload
-         do background ImportPhoto(Album, Photo, @upload) {
+         background do ImportPhoto(Album, Photo, @upload) {
             did halt -> cancel @uploads
          }
       }

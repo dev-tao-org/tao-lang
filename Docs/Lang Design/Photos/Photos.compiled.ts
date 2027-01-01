@@ -690,14 +690,14 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // How should canceling one waiter differ from canceling the shared operation?
 
 // ''' Proposed TypeScript
-//    let preview = background( "preview", 𝕕o, PreviewTransfer( TransferRun ) )
+//    let preview = background( "preview",
+//       𝕕o, PreviewTransfer( TransferRun ) )
 
-//    let announce = background( "announce", 𝕕o, AnnounceTransfer( TransferRun ) )
+//    let announce = background( "announce",
+//       𝕕o, AnnounceTransfer( TransferRun ) )
 
 //    cancel( preview )
 //    // cancel(TransferRun) would target the shared operation itself.
-
-
 // '''
 
 // Recommendation: I would encode ownership in the context's run registry. Canceling the preview run stops only that waiter; TransferRun itself belongs to its owning scope. Only canceling TransferRun by explicit handle stops it and affects its remaining waiters. Late settled responses cannot resume canceled work.
