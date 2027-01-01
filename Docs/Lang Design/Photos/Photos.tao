@@ -816,7 +816,8 @@ Recommendation: I would keep provider configuration as ordinary typed app entrie
 How should declared provider capabilities generate implementation contracts and be checked against an app?
 
 '''
-   sidecar PhotosRest is datasource {
+   sidecar
+   datasource PhotosRest {
       supports query Pictures with Album
       supports extend Pictures by cursor
       supports create Picture
@@ -824,7 +825,8 @@ How should declared provider capabilities generate implementation contracts and 
       supports client conflict resolution
    }
 
-   sidecar PhotosStorage is storage {
+   sidecar
+   storage PhotosStorage {
       supports upload Image
       supports cancel upload
       supports upload progress
@@ -846,7 +848,8 @@ Should views be able to request manual extension as well as automatic loading, a
       }
    }
 
-   sidecar AlbumPhotoGrid is view(Pictures) {
+   sidecar
+   view AlbumPhotoGrid(Pictures) {
       reports visiblePicturesChanged Pictures
    }
 '''
@@ -895,7 +898,8 @@ How should quiet native browsing differ from explicitly requesting a file or pho
       }
    }
 
-   sidecar NativeGetPhotos is action() {
+   sidecar
+   action NativeGetPhotos() {
       completes with maybe list of NativePhoto
    }
 '''
@@ -908,7 +912,8 @@ Recommendation: I would use an ordinary reactive access result for browsing, wit
 How should an explicit sidecar upload carry typed failure, progress and cancellation through to data commit?
 
 '''
-   sidecar UploadPhoto is action(Photo NativePhoto, @upload) {
+   sidecar
+   action UploadPhoto(Photo NativePhoto, @upload) {
       completes with storage.Image
       fails with storageUnavailable StorageUnavailable
    }
@@ -970,7 +975,10 @@ How do managed storage-backed create and retry preserve identity, progress and c
       }
    }
 
-   sidecar action ResumePictureImport(Upload) completes with Picture
+   sidecar
+   action ResumePictureImport(Upload) {
+      completes with Picture
+   }
 '''
 
 Recommendation: I would lower managed create to the same ordinary create call; compiler/provider metadata on the field selects the coordinated upload-before-commit protocol and declares the built-in uploading phase. Retry references the original mutation identity, not an invocation of create with copied values. Reconcile an unknown commit before reissuing work and clean only attempt-owned unused storage.
@@ -982,7 +990,8 @@ What should a native sharing action consider successful, and how should contact 
 
 '''
    use Contacts from @tao/native
-   sidecar action SharePicture(Storage.Image, Contact)
+   sidecar
+   action SharePicture(Storage.Image, Contact)
 
    view ShareOverlay(Picture) {
       query Contacts { Name, Photo }

@@ -1,4 +1,5 @@
 // Representative public API of the compiled ui.tao module; declaration-only fixture.
+// The source's standalone sidecar modifiers select the separately registered implementation, not a different caller signature.
 import type { τ, Editable, ObservedVersion, RenderNode, InteractiveNode, ListContext, RenderContext, Value, 𝕃, AutoLoadValue, CaseSet, caseType, DataEntity, PageQuery, WindowQuery } from 'tao/runtime'
 
 export function Col(): RenderNode

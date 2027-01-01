@@ -816,6 +816,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // How should declared provider capabilities generate implementation contracts and be checked against an app?
 
 // ''' Proposed TypeScript
+//    /* sidecar */
 //    interface PhotosRestImplementation {
 //       query(request: OrderedQueryRequest<Picture, { Album: Album }>): Promise<QueryPage<Picture>>
 //       extend(cursor: Cursor, request: OrderedRangeRequest): Promise<QueryPage<Picture>>
@@ -824,6 +825,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //       resolve(request: ConflictResolution): Promise<ConflictResolutionResult>
 //    }
 
+//    /* sidecar */
 //    interface PhotosStorageImplementation {
 //       upload(request: UploadRequest, context: UploadContext): Promise<StoredImage>
 //       // UploadContext carries cancellation and a typed progress reporter.
@@ -846,6 +848,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //    } )
 // })
 
+// /* sidecar */
 // interface AlbumPhotoGridReports {
 //    visiblePicturesChanged: 𝕃<Picture>
 // }
@@ -895,6 +898,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //    }) )
 // })
 
+// /* sidecar */
 // declare const NativeGetPhotos: ActionDefinition<Maybe<𝕃<NativePhoto>>>
 // // Explicit result contract.
 
@@ -908,6 +912,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // How should an explicit sidecar upload carry typed failure, progress and cancellation through to data commit?
 
 // ''' Proposed TypeScript
+// /* sidecar */
 // interface ImportImplementations {
 //    UploadPhoto(context: SidecarActionContext<StoredImage, { storageUnavailable: StorageUnavailable }>, Photo: NativePhoto, upload: PhaseRef): Promise<StoredImage>
 //    // Typed failure contract.
@@ -970,7 +975,10 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //    }) )
 // })
 
+// /* sidecar */
 // declare const ResumePictureImport: ActionDefinition<Picture, [Run<Picture>]>
+// // Explicit completion contract.
+//
 // '''
 
 // Recommendation: I would lower managed create to the same ordinary create call; compiler/provider metadata on the field selects the coordinated upload-before-commit protocol and declares the built-in uploading phase. Retry references the original mutation identity, not an invocation of create with copied values. Reconcile an unknown commit before reissuing work and clean only attempt-owned unused storage.
@@ -982,6 +990,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 // ''' Proposed TypeScript
 // import { Contacts } from '@tao/device'
+// /* sidecar */
 // declare const SharePicture: ActionDefinition<void, [StoredImage, Contact]>
 
 // let ShareOverlay = view((Picture: Picture, {𝑟}:𝑅) => {

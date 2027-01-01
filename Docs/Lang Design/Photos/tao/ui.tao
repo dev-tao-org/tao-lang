@@ -2,7 +2,8 @@
 
 // Only the declared polarity reaches the implementation; the default is explicit.
 public
-sidecar Button is view(Label text, Disabled yes/no Enabled (default Enabled)) {
+sidecar
+view Button(Label text, Disabled yes/no Enabled (default Enabled)) {
    reports press
 }
 
@@ -13,25 +14,29 @@ public
 type AutoLoad is one of before, after, both, none
 
 public
-sidecar Pages of entity is view(entity query, PageSize maybe number) requires query page {
+sidecar
+view Pages of entity(entity query, PageSize maybe number) requires query page {
    @item(entity)
 }
 
 public
-sidecar List of entity is view(entity query, StartAt maybe entity, AutoLoad (default after)) requires query window {
+sidecar
+view List of entity(entity query, StartAt maybe entity, AutoLoad (default after)) requires query window {
    @empty
    @key(entity)
    @item(entity)
 }
 
 public
-sidecar Grid of entity is view(entity query, StartAt maybe entity, AutoLoad (default after)) requires query window {
+sidecar
+view Grid of entity(entity query, StartAt maybe entity, AutoLoad (default after)) requires query window {
    @item(entity)
 }
 
 Grouped lists obtain a child query per header through a typed function. Both the header query and the returned item queries need window loading.
 public
-sidecar GroupedList of Header entity, Item entity is view(Header query, Items func(Header) -> Item query) requires query window {
+sidecar
+view GroupedList of Header entity, Item entity(Header query, Items func(Header) -> Item query) requires query window {
    @header(Header)
    @item(Item)
 }
