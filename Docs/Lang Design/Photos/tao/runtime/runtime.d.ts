@@ -244,6 +244,8 @@ export interface Run<Result, Reports extends ReportMap = {}> {
 }
 type ActionCases<T> = readonly (T | typeof otherwise | ((value: T) => Core.boolean) | (() => void | Promise<void>))[]
 export interface ActionContext {
+   // Intrinsic finalization event; the invocation awaits every registered handler before settling.
+   on(event: "cleanup", handler: ActionDefinition<unknown>): void
    ask<R extends Value<unknown>, Reports extends ReportMap, Slots extends SlotMap>(invocation: PromptInvocation<R, Reports, Slots>): Promise<Maybe<R>>
    show(invocation: SceneInvocation): void
    present<R, Reports extends ReportMap, Slots extends SlotMap>(invocation: ViewInvocation<R, Reports, Slots>): void
@@ -267,7 +269,8 @@ export function action<Args extends unknown[], R>(body: (...args: [...Args, Acti
 export function action<Args extends unknown[], R, Reports extends ReportMap>(body: (...args: [...Args, ActionReportContext<Reports>]) => R | Promise<R>): ActionDefinition<R, Args, Reports>
 export function 𝔸<R>(body: (context: ActionContext) => R | Promise<R>): ActionDefinition<R>
 export function 𝔸<Args extends unknown[], R>(body: (...args: Args) => R | Promise<R>): ActionDefinition<R, Args>
-export function wait(...runs: (Run<unknown, ReportMap> | PromiseLike<unknown>)[]): Promise<void>
+type WaitResult<T> = T extends Run<infer Result, infer _Reports> ? Result : Awaited<T>
+export function wait<Runs extends (Run<unknown, ReportMap> | PromiseLike<unknown>)[]>(...runs: Runs): Promise<{ [Index in keyof Runs]: WaitResult<Runs[Index]> }>
 export const otherwise: unique symbol
 export const missing: unique symbol
 export const present: unique symbol

@@ -616,57 +616,84 @@ Review these small, independent questions in order. Each isolates a new syntax, 
 
 ### 10. Failure recovery and resource cleanup
 
-How should typed recovery work, and when should resource cleanup be registered?
+Decided: reuse when for invocation recovery, named failure cases with typed payloads, and on cleanup for resource lifetime.
+
+First example: recover one invocation and receive its document.
 
 '''
-   do ReadDocument() with recover Unavailable -> {
-      do ReadLocalDocument()
-      -> LocalDoc
-      complete LocalDoc
+   action ReadDocument() {
+      completes with Document
+      fails with unavailable FileUnavailable
+      fails with outOfSpace DiskFull
+   }
+   when ReadDocument() {
+      failed unavailable -> {
+         do ReadLocalDocument()
+         -> LocalDoc
+         complete LocalDoc
+      }
    }
    -> Doc
-
-   do OpenScratch()
-   -> Scratch
-   cleanup { do ReleaseScratch(Scratch) }
 '''
 
-Recommendation: I would keep recovery attached to the deferred invocation and make the recovery body return normally or complete the enclosing action explicitly. Settled cleanup: use a standalone cleanup block immediately after the successful result binding. The binding and registration form a cancellation-safe boundary. Every registered cleanup runs exactly once in reverse order on success, failure or cancellation; errors do not overwrite the initiating outcome.
+Alternative example: match named failures on one invocation, with or without a typed payload binding. This is not a second read in the previous example.
+
+'''
+   when ReadDocument() {
+      failed unavailable FileUnavailable -> do ShowUnavailable(FileUnavailable)
+      failed outOfSpace -> do ShowStorageHelp()
+   }
+'''
+
+Register a cleanup handler after acquiring a resource. Cleanup is a guaranteed, awaited core action lifecycle hook, not an ordinary nonblocking report that each action must declare.
+
+'''
+   do OpenScratch()
+   -> Scratch
+   on cleanup -> do ReleaseScratch(Scratch)
+'''
+
+Decision: the successful invocation or matching recovery branch supplies Doc. Failure case names are lowercase like reports, and optional payload bindings are independent of matching. A generic failed matcher may omit or receive the failure. On cleanup registration immediately after a successful binding is cancellation-safe. Open: exact core action declaration spelling for cleanup, failure construction/emission and propagated names, generic payload shape, unmatched/nested failure and completion diagnostics; see Pre-MVP.
 
 
 ### 11. Exact run handles and selecting a run
 
-How should a call identify its exact run separately from its result, and how should the last accepted run be selected?
+Decided: named invocations reuse singular/plural declarations; execution policy and result bindings are independent.
 
 '''
-   do ReadDocument(): ReadRun
+   #read
+   do ReadDocument()
    -> Doc
 
-   #build, background
-   do BuildGrid(): BuildRun
-
-   let Selected = last #build
-   check Selected
-   await Selected
-   -> Built
+   #first, background
+   do CreatePicture(Album)
+   #second, background
+   do CreatePicture(Album)
+   wait #first  -> FirstPicture,
+        #second -> SecondPicture
+   // Either result binding may be omitted independently.
 '''
 
-Recommendation: I would avoid a second launch for joins. Use a named run binding at the call site; require a typed handle for exact selection, add last only for an explicitly scoped tag, and expose the success result of its existing wait. Admission order, not completion order, determines last. The already approved background API stays the default.
+Decision: singular-only identifies the latest accepted invocation in its owning view/action, not the latest completion; absent before its first run. No separate colon binding or last inquiry. Several wait entries join the existing invocations; format one entry per line when receiving results and align hashes and present arrows. Open: failure/ownership behavior and whether bindings initialize only after all succeed.
 
 
 ### 12. Run collections and nested tracking
 
-How should a tagged parent identify nested child runs, and how should retained runs render independently?
+Decided: one naming system for exact runs and their collections; nested tracking and retention details remain open.
 
 '''
-   activity #review.#packet
+   #builds / #build, background
+   do BuildGrid()
+   // Within the scope that created this run:
+   cancel #build
 
-   list BuildGrid runs / BuildRun {
+   list #builds / BuildRun {
       BuildDetails(BuildRun)
    }
+   cancel #builds
 '''
 
-Recommendation: I would type the run collection as a distinct runtime handle, not an entity query or ordinary list. Lexical site identity plus parent-run identity scopes repeated nested labels; render one retained row per run with its opaque run identity as the key.
+Decision: the plural is available throughout its owner, and its singular names the exact invocation only within the creating scope. Both are cancellation targets. No separate runs accessor. Nested qualification, retained collection lifetime and the precise interaction with handoff remain to be verified against the phase model.
 
 
 ### 13. Session-success handoff
@@ -674,12 +701,12 @@ Recommendation: I would type the run collection as a distinct runtime handle, no
 How should we distinguish deferred session-success handoff from immediately started background work?
 
 '''
-   background
    action WarmPreviewOnce() {
       do WarmPreview()
    }
 
    action SaveAndWarm() {
+      #warm, handoff
       do WarmPreviewOnce()
    }
 '''
@@ -698,7 +725,7 @@ How should canceling one waiter differ from canceling the shared operation?
    #announce, background
    do AnnounceTransfer(TransferRun)
 
-   cancel last #preview
+   cancel #preview
    // Explicitly cancelling TransferRun would stop the shared work.
 '''
 
@@ -880,7 +907,7 @@ How should an explicit sidecar upload carry typed failure, progress and cancella
 '''
    sidecar UploadPhoto is action(Photo NativePhoto, @upload) {
       completes with storage.Image
-      fails with StorageUnavailable "Storage unavailable"
+      fails with storageUnavailable StorageUnavailable
    }
 
    action ImportPhoto(Album, Photo NativePhoto, @upload) {

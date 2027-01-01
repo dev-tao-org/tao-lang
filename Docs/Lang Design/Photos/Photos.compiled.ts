@@ -616,57 +616,84 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 // ### 10. Failure recovery and resource cleanup
 
-// How should typed recovery work, and when should resource cleanup be registered?
+// Decided: reuse when for invocation recovery, named failure cases with typed payloads, and on cleanup for resource lifetime.
+
+// First example: recover one invocation and receive its document.
 
 // ''' Proposed TypeScript
-//    _=𝕕o( ReadDocument().recover( "Unavailable", 𝔸(async ({𝕕o,complete}) => {
-//       _=𝕕o( ReadLocalDocument() ); let LocalDoc
-//         LocalDoc = await _
-//       complete( LocalDoc )
-//    }) ) ); let Doc
-//      Doc = await _
-
-//    _=𝕕o( OpenScratch() ); let Scratch
-//      Scratch = await _
-//    cleanup( 𝔸(async ({𝕕o}) => { await 𝕕o( ReleaseScratch( Scratch ) ) }) )
+//    // ReadDocument's declared or inferred action contract (illustrative):
+//    type ReadDocumentResult = Document
+//    type ReadDocumentFailures = { unavailable: FileUnavailable,
+//       outOfSpace: DiskFull }
+//    // Expose that contract to the caller.
+//    let _ = when( ReadDocument(), {
+//       failed: { unavailable: 𝔸(async ({𝕕o}) => {
+//          let _ = 𝕕o( ReadLocalDocument() ); let LocalDoc
+//            LocalDoc = await _
+//          return LocalDoc
+//       }) }
+//    })
+//    let Doc = await _
 // '''
 
-// Recommendation: I would keep recovery attached to the deferred invocation and make the recovery body return normally or complete the enclosing action explicitly. Settled cleanup: use a standalone cleanup block immediately after the successful result binding. The binding and registration form a cancellation-safe boundary. Every registered cleanup runs exactly once in reverse order on success, failure or cancellation; errors do not overwrite the initiating outcome.
+// Alternative example: match named failures on one invocation, with or without a typed payload binding. This is not a second read in the previous example.
+
+// ''' Proposed TypeScript
+//    await when( ReadDocument(), {
+//       failed: { unavailable: 𝔸(async (FileUnavailable, {𝕕o}) => { await 𝕕o( ShowUnavailable( FileUnavailable ) ) }),
+//          outOfSpace: 𝔸(async ({𝕕o}) => { await 𝕕o( ShowStorageHelp() ) }) }
+//    })
+// '''
+
+// Register a cleanup handler after acquiring a resource. Cleanup is a guaranteed, awaited core action lifecycle hook, not an ordinary nonblocking report that each action must declare.
+
+// ''' Proposed TypeScript
+//    _=𝕕o( OpenScratch() ); let Scratch
+//      Scratch = await _
+//    on( "cleanup", 𝔸(async ({𝕕o}) => { await 𝕕o( ReleaseScratch( Scratch ) ) }) )
+// '''
+
+// Decision: the successful invocation or matching recovery branch supplies Doc. Failure case names are lowercase like reports, and optional payload bindings are independent of matching. A generic failed matcher may omit or receive the failure. On cleanup registration immediately after a successful binding is cancellation-safe. Open: exact core action declaration spelling for cleanup, failure construction/emission and propagated names, generic payload shape, unmatched/nested failure and completion diagnostics; see Pre-MVP.
 
 
 // ### 11. Exact run handles and selecting a run
 
-// How should a call identify its exact run separately from its result, and how should the last accepted run be selected?
+// Decided: named invocations reuse singular/plural declarations; execution policy and result bindings are independent.
 
 // ''' Proposed TypeScript
-//    let ReadRun = start( ReadDocument() )
-//    let Doc = await ReadRun.wait()
+//    let read = start( "read",
+//       ReadDocument() )
+//    let Doc = await read.wait()
 
-//    let BuildRun = background( "build",
-//       𝕕o, BuildGrid() )
-
-//    let Selected = runs.last( "build" )
-//    check( Selected )
-//    let Built = await Selected.wait()
-//    // Joining uses the existing managed promise.
+//    let first = background( "first",
+//       𝕕o, CreatePicture( Album ) )
+//    let second = background( "second",
+//       𝕕o, CreatePicture( Album ) )
+//    let [ FirstPicture,
+//          SecondPicture ] = await wait( first, second )
+//    // Either result binding may be omitted independently.
 // '''
 
-// Recommendation: I would avoid a second launch for joins. Use a named run binding at the call site; require a typed handle for exact selection, add last only for an explicitly scoped tag, and expose the success result of its existing wait. Admission order, not completion order, determines last. The already approved background API stays the default.
+// Decision: singular-only identifies the latest accepted invocation in its owning view/action, not the latest completion; absent before its first run. No separate colon binding or last inquiry. Several wait entries join the existing invocations; format one entry per line when receiving results and align hashes and present arrows. Open: failure/ownership behavior and whether bindings initialize only after all succeed.
 
 
 // ### 12. Run collections and nested tracking
 
-// How should a tagged parent identify nested child runs, and how should retained runs render independently?
+// Decided: one naming system for exact runs and their collections; nested tracking and retention details remain open.
 
 // ''' Proposed TypeScript
-//    activity( runs.children( "review", "packet" ) )
+//    let build = background( builds,
+//       𝕕o, BuildGrid() )
+//    // Within the scope that created this run:
+//    cancel( build )
 
-//    list( BuildGrid.runs, (BuildRun, {𝑟}) => {
+//    list( builds, (BuildRun, {𝑟}) => {
 //       𝑟( BuildDetails( BuildRun ) )
 //    } )
+//    cancel( builds )
 // '''
 
-// Recommendation: I would type the run collection as a distinct runtime handle, not an entity query or ordinary list. Lexical site identity plus parent-run identity scopes repeated nested labels; render one retained row per run with its opaque run identity as the key.
+// Decision: the plural is available throughout its owner, and its singular names the exact invocation only within the creating scope. Both are cancellation targets. No separate runs accessor. Nested qualification, retained collection lifetime and the precise interaction with handoff remain to be verified against the phase model.
 
 
 // ### 13. Session-success handoff
@@ -674,13 +701,13 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // How should we distinguish deferred session-success handoff from immediately started background work?
 
 // ''' Proposed TypeScript
-// // Proposed replacement: ordinary action plus explicit handoff.
 // let WarmPreviewOnce = action(async ({𝕕o}:𝐴) => {
 //    await 𝕕o( WarmPreview() )
 // })
 
 // let SaveAndWarm = action(async ({handoff}:𝐴) => {
-//    handoff( WarmPreviewOnce() )
+//    let warm = handoff( "warm",
+//       WarmPreviewOnce() )
 // })
 // '''
 
@@ -696,7 +723,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 //    let announce = background( "announce", 𝕕o, AnnounceTransfer( TransferRun ) )
 
-//    cancel( runs.last( "preview" ) )
+//    cancel( preview )
 //    // cancel(TransferRun) would target the shared operation itself.
 
 
@@ -879,7 +906,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 // ''' Proposed TypeScript
 // interface ImportImplementations {
-//    UploadPhoto(context: SidecarActionContext<StoredImage, Failure<"StorageUnavailable">>, Photo: NativePhoto, upload: PhaseRef): Promise<StoredImage>
+//    UploadPhoto(context: SidecarActionContext<StoredImage, { storageUnavailable: StorageUnavailable }>, Photo: NativePhoto, upload: PhaseRef): Promise<StoredImage>
 //    // Typed failure contract.
 // }
 
