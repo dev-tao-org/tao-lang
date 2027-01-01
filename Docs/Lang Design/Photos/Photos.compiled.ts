@@ -503,11 +503,11 @@ let CreateReportedPictures = action(async (Album: Album, {𝕕o,report}:𝑄<{ s
    report( "save", SecondPicture )
 })
 
-let CreateTwoPictures = action(async (Album: Album, {background,𝕕o}:𝐴) => {
-   let first = background( "first",
-      𝕕o, CreatePicture( Album ) )
-   let second = background( "second",
-      𝕕o, CreatePicture( Album ) )
+let CreateTwoPictures = action(async (Album: Album, {bg,𝕕o}:𝐴) => {
+   let first =
+      bg( 𝕕o, CreatePicture( Album ) )
+   let second =
+      bg( 𝕕o, CreatePicture( Album ) )
    await wait( first, second )
 })
 
@@ -636,10 +636,10 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 //       ReadDocument() )
 //    let Doc = await read.wait()
 
-//    let first = background( "first",
-//       𝕕o, CreatePicture( Album ) )
-//    let second = background( "second",
-//       𝕕o, CreatePicture( Album ) )
+//    let first =
+//       bg( 𝕕o, CreatePicture( Album ) )
+//    let second =
+//       bg( 𝕕o, CreatePicture( Album ) )
 //    let [ FirstPicture,
 //          SecondPicture ] = await wait( first, second )
 //    // Either result binding may be omitted independently.
@@ -653,8 +653,8 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // Decided: one naming system for exact runs and their collections; nested tracking and retention details remain open.
 
 // ''' Proposed TypeScript
-//    let build = background( builds,
-//       𝕕o, BuildGrid() )
+//    let build =
+//       bg( builds, 𝕕o, BuildGrid() )
 //    // Within the scope that created this run:
 //    cancel( build )
 
@@ -690,11 +690,11 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 // How should canceling one waiter differ from canceling the shared operation?
 
 // ''' Proposed TypeScript
-//    let preview = background( "preview",
-//       𝕕o, PreviewTransfer( TransferRun ) )
+//    let preview =
+//       bg( 𝕕o, PreviewTransfer( TransferRun ) )
 
-//    let announce = background( "announce",
-//       𝕕o, AnnounceTransfer( TransferRun ) )
+//    let announce =
+//       bg( 𝕕o, AnnounceTransfer( TransferRun ) )
 
 //    cancel( preview )
 //    // cancel(TransferRun) would target the shared operation itself.

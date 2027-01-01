@@ -253,7 +253,7 @@ export interface ActionContext {
    when<T extends Value<unknown>>(value: T, cases: ActionCases<T>): void
    // Foreground execution rejects on failure or cancellation; neither is a missing success.
    𝕕o<R, Reports extends ReportMap>(definition: ActionTarget<R, Reports>): Promise<R>
-   background<R, Reports extends ReportMap>(name: Maybe<string>, _do: ActionContext["𝕕o"], definition: ActionTarget<R, Reports>): Run<R, Reports>
+   bg<R, Reports extends ReportMap>(_do: ActionContext["𝕕o"], definition: ActionTarget<R, Reports>): Run<R, Reports>
    query<S extends Schema>(entity: Entity<S>, projection: Projection<S>): Promise<void>
    create<S extends Schema>(collection: DataCollection<S>, fields: CreateFields<S>): Promise<data<DataCollection<S>>>
    update<S extends Schema>(entity: Entity<S>, fields: Partial<Fields<NoInfer<S>>> | EntityDraft<NoInfer<S>>): Promise<void>
