@@ -576,7 +576,7 @@ let PrintSubtotal = func((PictureQuantity: PictureQuantity): τ.number => {
 
 // ## Remaining design work
 
-// Review these small, independent questions in order. Each isolates a new syntax, lowering or behavioral contract. Each question is followed by a proposed answer; the corresponding fenced code in Photos.compiled.ts is a proposed TypeScript lowering, not yet executable or type-checked runtime code. Refer to ../Decisions.md for settled behavior and ../Pre-MVP.md for implementation and acceptance tasks. Promote approved cases into the main example and remove their review sketches.
+// Review these small, independent questions in order. Each isolates a new syntax, lowering or behavioral contract. Settled syntax retained here awaits integration where the runtime contract is incomplete; remaining proposals are explicitly marked. The corresponding fenced code in Photos.compiled.ts is a representative lowering, not executable or type-checked runtime code. Refer to ../Decisions.md for settled behavior and ../Pre-MVP.md for implementation and acceptance tasks.
 
 
 // ## Small language and compilation questions
@@ -1150,22 +1150,7 @@ let CustomAlbumEditor = scene((Album: Album, {𝑟,title}:𝑆) => {
 
 // ### 34. Scoped change history and monitoring
 
-// Use the explicit monitor and history contract established in #06.
-
-// ''' Proposed TypeScript
-// let PictureChangeInspector = view((Picture: Picture, {𝑟}:𝑅) => {
-//    let TitleMonitor = monitor.use( Picture.Title )
-
-//    𝑟( Col().𝔹(({𝑟,list}) => {
-//       𝑟( Text( 𝕋`Current: $${ Picture.Title }` ) )
-//       list( versions( TitleMonitor ), (TitleVersion, {𝑟}) => {
-//          𝑟( Text( TitleVersion ) )
-//       } )
-//    }) )
-// })
-// '''
-
-// Decision: use explicit monitor values, retaining all observed changes for their owning scope, and release on scope exit. Declare a separate monitor for a draft when edit history is needed; a draft itself holds outstanding edits. History elision and implicit monitoring are not initial behavior. See #06.
+// Decided in #06 and demonstrated in AlbumDetails: explicit scope-owned monitors retain observed versions; reset starts history at the current source value without modifying it. Drafts track outstanding edits independently. No separate review is needed.
 
 
 /* Tao file compiler POSTLUDE: */
